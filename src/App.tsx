@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Design } from './types'
+import { compile } from './lib/compile'
+import { defaultDesign, designFromPreset, DESIGN_PRESETS, makeId } from './lib/presets'
+import {
+  recallCurrent,
+  rememberCurrent,
+  loadGallery,
+  saveToGallery,
+  removeFromGallery,
+  duplicateInGallery,
+  isFirstVisit,
+  markVisited,
+  type SavedDesign,
+} from './lib/storage'
+import { shareUrl, takeDesignFromUrl } from './lib/share'
+import {
+  downloadCanvas,
+  downloadJson,
+  downloadThreadCount,
+  renderSwatch,
+  renderTile,
+  slug,
+  thumbnail,
+} from './lib/exporters'
+import TopBar from './components/TopBar'
+import ColorPanel from './components/ColorPanel'
+import GroundPanel from './components/GroundPanel'
+import LoomCanvas from './components/LoomCanvas'
+import Gallery from './components/Gallery'
+import HelpSheet from './components/HelpSheet'
+
+const HISTORY_LIMIT = 80
+
+export default function App() {
+  // A design arriving on a share link wins over whatever was left on this device.
+  const [sharedDesign] = useState(takeDesignFromUrl)
+  const [design, setDesignRaw] = useState<Design>(
+    () => sharedDesign ?? recallCurrent() ?? defaultDesign(),
+  )
+  const past = useRef<Design[]>([])
+  const future = useRef<Design[]>([])
+  const lastTag = useRef<{ tag: string; at: number } | null>(null)
+  const [, bumpHistory] = useState(0)
+
+  const [gallery, setGallery] = useState<SavedDesign[]>([])
+  const [showGallery, setShowGallery] = useState(false)
+  const [showHelp, setShowHelp] = useState(() => !sharedDesign && isFirstVisit())
+  const [mobilePanel, setMobilePanel] = useState<'colors' | 'ground' | null>(null)
+  const [toast, setToast] = useState('')
+  const [guides, setGuides] = useState(true)
+
+  useEffect(() => {
+    setGallery(loadGallery())
+    markVisited()
+  }, [])
+
+  const say = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast((t) => (t === msg ? '' : t)), 2400)
+  }, [])
+
+  /**
+   * Every edit goes through here. `tag` coalesces bursts from one control
+   * (dragging a slider, typing in a formula) into a single undo step.
+   */
+  const update = useCallback(
+    (patch: Partial<Design> | ((d: Design) => Partial<Design>), tag?: string) => {
+      setDesignRaw((current) => {
+        const changes = typeof patch === 'function' ? patch(current) : patch
+        const next = { ...current, ...changes, updatedAt: Date.now() }
+        const now = Date.now()
+        const coalesce = !!tag && lastTag.current?.tag === tag && now - lastTag.current.at < 700
+        if (!coalesce) {
+          past.current = [...past.current, current].slice(-HISTORY_LIMIT)
+          future.current = []
+        }
+        lastTag.current = tag ? { tag, at: now } : null
+        return next
+      })
+      bumpHistory((t) => t + 1)
+    },
+    [],
+  )
+
+  const undo = useCallback(() => {
+    setDesignRaw((current) => {
+      const prev = past.current.pop()
+      if (!prev) return current
+      future.current = [current, ...future.current].slice(0, HISTORY_LIMIT)
+      lastTag.current = null
+      return prev
+    })
+    bumpHistory((t) => t + 1)
+  }, [])
+
+  const redo = useCallback(() => {
+    setDesignRaw((current) => {
+      const next = future.current.shift()
+      if (!next) return current
+      past.current = [...past.current, current].slice(-HISTORY_LIMIT)
+      lastTag.current = null
+      return next
+    })
+    bumpHistory((t) => t + 1)
+  }, [])
+
+  /** Replaces the whole design (preset, gallery item, import) as one step. */
+  const load = useCallback(
+    (d: Design, message?: string) => {
+      setDesignRaw((current) => {
+        past.current = [...past.current, current].slice(-HISTORY_LIMIT)
+        future.current = []
+        lastTag.current = null
+        return d
+      })
+      bumpHistory((t) => t + 1)
+      if (message) say(message)
+    },
+    [say],
+  )
+
+  useEffect(() => {
+    const t = window.setTimeout(() => rememberCurrent(design), 400)
+    return () => window.clearTimeout(t)
+  }, [design])
+
+  const compiled = useMemo(() => compile(design), [design])
+
+  const save = useCallback(() => {
+    setGallery(saveToGallery(design, thumbnail(design)))
+    say('Saved to your designs')
+  }, [design, say])
+
+  const share = useCallback(async () => {
+    const url = shareUrl(design)
+    try {
+      await navigator.clipboard.writeText(url)
+      say('Share link copied — anyone who opens it gets this design')
+    } catch {
+      window.prompt('Copy your share link:', url)
+    }
+  }, [design, say])
+
+  const exportTile = useCallback(() => {
+    downloadCanvas(renderTile(design), slug(design.name) + '-repeat.png')
+    say('Seamless repeat exported')
+  }, [design, say])
+
+  const exportSwatch = useCallback(() => {
+    downloadCanvas(
+      renderSwatch(design, 1600, Math.max(4, design.threadSize)),
+      slug(design.name) + '-swatch.png',
+    )
+    say('Swatch exported')
+  }, [design, say])
+
+  const importJson = useCallback(
+    (file: File) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        try {
+          const d = JSON.parse(String(reader.result)) as Design
+          if (!d.warpFormula) throw new Error('not a design')
+          load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
+        } catch {
+          say('That file is not a Cheaks design')
+        }
+      }
+      reader.readAsText(file)
+    },
+    [load, say],
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA'
+      const meta = e.ctrlKey || e.metaKey
+      if (meta && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      } else if (meta && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        save()
+      } else if (!typing && e.key === '?') {
+        setShowHelp((v) => !v)
+      } else if (e.key === 'Escape') {
+        setShowGallery(false)
+        setShowHelp(false)
+        setMobilePanel(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo, save])
+
+  return (
+    <div className="app">
+      <TopBar
+        design={design}
+        compiled={compiled}
+        onChange={update}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={past.current.length > 0}
+        canRedo={future.current.length > 0}
+        onSave={save}
+        onShare={share}
+        onExportTile={exportTile}
+        onExportSwatch={exportSwatch}
+        onExportJson={() => downloadJson(design)}
+        onExportCount={() => downloadThreadCount(design)}
+        onImport={importJson}
+        onOpenGallery={() => setShowGallery(true)}
+        onOpenHelp={() => setShowHelp(true)}
+      />
+
+      <div className="workspace">
+        <ColorPanel
+          open={mobilePanel === 'colors'}
+          design={design}
+          compiled={compiled}
+          onChange={update}
+          onClose={() => setMobilePanel(null)}
+        />
+
+        <main className="stage">
+          <LoomCanvas design={design} compiled={compiled} guides={guides} onChange={update} />
+          <div className="stage-foot">
+            <button className="chip only-mobile" onClick={() => setMobilePanel('colors')}>
+              Colours
+            </button>
+            <label className="chip toggle">
+              <input
+                type="checkbox"
+                checked={guides}
+                onChange={(e) => setGuides(e.target.checked)}
+              />
+              Guides
+            </label>
+            <span className="stage-meta">
+              {compiled.warp.length} ends × {compiled.weft.length} picks
+              <i className="dot" />
+              <span className="unit">
+                {(compiled.warp.length / Math.max(1, design.epi)).toFixed(1)}″ repeat
+              </span>
+            </span>
+            <button className="chip only-mobile" onClick={() => setMobilePanel('ground')}>
+              Ground
+            </button>
+          </div>
+        </main>
+
+        <GroundPanel
+          open={mobilePanel === 'ground'}
+          design={design}
+          compiled={compiled}
+          onChange={update}
+          onClose={() => setMobilePanel(null)}
+        />
+      </div>
+
+      {showGallery && (
+        <Gallery
+          gallery={gallery}
+          presets={DESIGN_PRESETS}
+          currentId={design.id}
+          onClose={() => setShowGallery(false)}
+          onOpen={(d) => {
+            load({ ...d })
+            setShowGallery(false)
+          }}
+          onOpenPreset={(p) => {
+            load(designFromPreset(p))
+            setShowGallery(false)
+          }}
+          onDelete={(id) => setGallery(removeFromGallery(id))}
+          onDuplicate={(d) => setGallery(duplicateInGallery(d, d.thumb))}
+        />
+      )}
+
+      {showHelp && <HelpSheet onClose={() => setShowHelp(false)} />}
+
+      <div className="toast-rail" aria-live="polite">
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    </div>
+  )
+}
+     

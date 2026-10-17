@@ -1,0 +1,21 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "chrome",
+            "request": "launch",
+            "name": "Debug Web App",
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}"
+        },
+        {
+            "type": "node",
+            "request": "launch",
+            "name": "Debug formula.ts",
+            "runtimeExecutable": "npx",
+            "runtimeArgs": ["tsx"],
+            "program": "${workspaceFolder}/src/lib/formula.ts",
+            "skipFiles": ["<node_internals>/**"]
+        }
+    ]
+}
