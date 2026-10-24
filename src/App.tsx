@@ -29,6 +29,8 @@ import GroundPanel from './components/GroundPanel'
 import LoomCanvas from './components/LoomCanvas'
 import Gallery from './components/Gallery'
 import HelpSheet from './components/HelpSheet'
+import AiDock, { type AiDockHandle } from './components/AiDock'
+import type { AiDesign } from './ai/contract'
 
 const HISTORY_LIMIT = 80
 
@@ -49,6 +51,7 @@ export default function App() {
   const [mobilePanel, setMobilePanel] = useState<'colors' | 'ground' | null>(null)
   const [toast, setToast] = useState('')
   const [guides, setGuides] = useState(true)
+  const aiRef = useRef<AiDockHandle>(null)
 
   useEffect(() => {
     setGallery(loadGallery())
@@ -120,6 +123,15 @@ export default function App() {
     [say],
   )
 
+  /** An AI design lands as one undo step, keeping this design's identity. */
+  const applyAi = useCallback(
+    (d: AiDesign, message: string) => {
+      update(d)
+      say(message)
+    },
+    [update, say],
+  )
+
   useEffect(() => {
     const t = window.setTimeout(() => rememberCurrent(design), 400)
     return () => window.clearTimeout(t)
@@ -184,6 +196,9 @@ export default function App() {
       } else if (meta && e.key.toLowerCase() === 's') {
         e.preventDefault()
         save()
+      } else if (!typing && e.key === '/') {
+        e.preventDefault()
+        aiRef.current?.focus()
       } else if (!typing && e.key === '?') {
         setShowHelp((v) => !v)
       } else if (e.key === 'Escape') {
@@ -227,7 +242,10 @@ export default function App() {
         />
 
         <main className="stage">
-          <LoomCanvas design={design} compiled={compiled} guides={guides} onChange={update} />
+          <div className="stage-body">
+            <LoomCanvas design={design} compiled={compiled} guides={guides} onChange={update} />
+            <AiDock ref={aiRef} design={design} onApply={applyAi} />
+          </div>
           <div className="stage-foot">
             <button className="chip only-mobile" onClick={() => setMobilePanel('colors')}>
               Colours

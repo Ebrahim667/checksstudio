@@ -5,19 +5,32 @@
   "type": "module",
   "description": "Cheaks Studio - design square-patterned check textiles in the browser",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n web,ai -c yellow,cyan \"vite\" \"pnpm dev:server\"",
+    "dev:web": "vite",
+    "dev:server": "tsx watch --env-file-if-exists=.env server/index.ts",
     "build": "tsc -b && vite build",
+    "start": "tsx --env-file-if-exists=.env server/index.ts",
     "preview": "vite preview --port 4173",
-    "typecheck": "tsc --noEmit -p . --pretty"
+    "typecheck": "tsc --noEmit -p . --pretty && tsc -p server --pretty",
+    "test": "tsx --test server/agent/graph.test.ts"
   },
   "dependencies": {
+    "@langchain/anthropic": "^1.5.13",
+    "@langchain/core": "^1.2.20",
+    "@langchain/langgraph": "^1.5.2",
+    "express": "^5.3.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^10.0.6",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
   }

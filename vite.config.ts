@@ -5,4 +5,6 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   build: { outDir: 'dist', sourcemap: false },
+  // The AI server (server/index.ts) holds the API key; the browser only talks to /api.
+  server: { proxy: { '/api': 'http://localhost:8787' } },
 })

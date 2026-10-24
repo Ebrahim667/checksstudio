@@ -1,0 +1,284 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { Design } from '../types'
+import type { AiDesign, AiHealth, AiScope, AiStep } from '../ai/contract'
+import { AI_HISTORY_LIMIT, AI_PROMPT_LIMIT } from '../ai/contract'
+import { fetchHealth, streamDesign } from '../ai/client'
+
+interface Turn {
+  id: number
+  role: 'user' | 'assistant'
+  text: string
+  design?: AiDesign
+  notes?: string[]
+  error?: boolean
+}
+
+interface Props {
+  design: Design
+  /** Applies an AI design as one undoable step. */
+  onApply: (d: AiDesign, message: string) => void
+}
+
+export interface AiDockHandle {
+  focus: () => void
+}
+
+const SCOPES: { id: AiScope; label: string; hint: string }[] = [
+  { id: 'all', label: 'Everything', hint: 'Colours, formula and weave' },
+  { id: 'colors', label: 'Colours', hint: 'Only the palette — your formula stays' },
+  { id: 'pattern', label: 'Pattern', hint: 'Only formula and weave — your colours stay' },
+]
+
+const IDEAS = [
+  'An Italian suiting check in grey flannel with a sky-blue windowpane',
+  'Neapolitan jacket check in tobacco, olive and cream',
+  'Prince of Wales in navy with a rust overcheck',
+  'A summer madras in bright, uneven colours',
+  'Make the colours warmer and more autumnal',
+  'Add a thin red overcheck and make the scale smaller',
+]
+
+const STEP_TEXT: Record<AiStep, string> = {
+  designing: 'Designing the cloth…',
+  checking: 'Checking the formula on the loom…',
+  repairing: 'Fixing a problem in the formula…',
+}
+
+let nextId = 1
+
+const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply }, ref) {
+  const [open, setOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const [scope, setScope] = useState<AiScope>('all')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<{ step: AiStep; issues?: string[] } | null>(null)
+  const [health, setHealth] = useState<AiHealth | null | undefined>(undefined)
+  const [appliedId, setAppliedId] = useState<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      setOpen(true)
+      inputRef.current?.focus()
+    },
+  }))
+
+  useEffect(() => {
+    fetchHealth().then(setHealth)
+  }, [])
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
+  }, [turns, step])
+
+  useEffect(() => () => abortRef.current?.abort(), [])
+
+  const push = (t: Omit<Turn, 'id'>) => {
+    const id = nextId++
+    setTurns((ts) => [...ts, { ...t, id }])
+    return id
+  }
+
+  const send = async (text: string) => {
+    const prompt = text.trim()
+    if (!prompt || busy) return
+    setOpen(true)
+    setInput('')
+    const history = turns
+      .filter((t) => !t.error)
+      .slice(-AI_HISTORY_LIMIT)
+      .map(({ role, text }) => ({ role, text }))
+    push({ role: 'user', text: prompt })
+
+    const abort = new AbortController()
+    abortRef.current = abort
+    setBusy(true)
+    setStep({ step: 'designing' })
+
+    await streamDesign(
+      { prompt, design, scope, history },
+      (e) => {
+        if (e.type === 'step') setStep({ step: e.step, issues: e.issues })
+        else if (e.type === 'error') push({ role: 'assistant', text: e.message, error: true })
+        else {
+          const id = push({ role: 'assistant', text: e.reply, design: e.design ?? undefined, notes: e.notes })
+          if (e.design) {
+            onApply(e.design, `“${e.design.name}” applied · Ctrl+Z to undo`)
+            setAppliedId(id)
+          }
+        }
+      },
+      abort.signal,
+    )
+
+    if (abort.signal.aborted) push({ role: 'assistant', text: 'Stopped.', error: true })
+    abortRef.current = null
+    setBusy(false)
+    setStep(null)
+  }
+
+  const stop = () => abortRef.current?.abort()
+
+  const offline = health === null
+  const unconfigured = health?.configured === false
+  const disabled = offline || unconfigured
+
+  return (
+    <section className={'ai-dock' + (open ? ' open' : '')} aria-label="Design assistant">
+      {open && (
+        <div className="ai-sheet">
+          <header className="ai-head">
+            <span className="ai-title">
+              <span className="ai-spark" aria-hidden="true">✦</span> Design assistant
+            </span>
+            <div className="seg ai-scope" role="radiogroup" aria-label="What the assistant may change">
+              {SCOPES.map((s) => (
+                <button
+                  key={s.id}
+                  role="radio"
+                  aria-checked={scope === s.id}
+                  className={scope === s.id ? 'on' : ''}
+                  onClick={() => setScope(s.id)}
+                  title={s.hint}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {turns.length > 0 && !busy && (
+              <button className="ai-head-btn" onClick={() => setTurns([])} title="Start a new conversation">
+                Clear
+              </button>
+            )}
+            <button className="ai-head-btn" onClick={() => setOpen(false)} aria-label="Collapse assistant">
+              ▾
+            </button>
+          </header>
+
+          <div className="ai-log" ref={logRef}>
+            {disabled && (
+              <p className="ai-warn">
+                {offline ? (
+                  <>The AI server isn't running. Start everything with <code>pnpm dev</code>.</>
+                ) : (
+                  <>The AI server has no API key. Put <code>ANTHROPIC_API_KEY</code> in <code>.env</code> and restart it.</>
+                )}
+              </p>
+            )}
+
+            {turns.length === 0 && !disabled && (
+              <div className="ai-intro">
+                <p>
+                  Describe a cloth and the assistant writes the colours, the formula and the weave for you. Ask for
+                  a tradition, a mood, or a change to what's on screen.
+                </p>
+                <div className="ai-ideas">
+                  {IDEAS.map((idea) => (
+                    <button key={idea} className="ai-idea" onClick={() => send(idea)}>
+                      {idea}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {turns.map((t) => (
+              <div key={t.id} className={`ai-turn ${t.role}` + (t.error ? ' error' : '')}>
+                <p>{t.text}</p>
+                {t.design && (
+                  <div className="ai-result">
+                    <span className="ai-swatches" aria-hidden="true">
+                      {t.design.palette.map((s) => (
+                        <i key={s.key} style={{ background: s.hex }} title={`${s.key} · ${s.name}`} />
+                      ))}
+                    </span>
+                    <code className="ai-formula" title="Warp formula">
+                      {t.design.warpFormula}
+                    </code>
+                    {appliedId === t.id ? (
+                      <span className="ai-applied">On the loom</span>
+                    ) : (
+                      <button
+                        className="ai-use"
+                        disabled={busy}
+                        onClick={() => {
+                          onApply(t.design!, `“${t.design!.name}” restored`)
+                          setAppliedId(t.id)
+                        }}
+                      >
+                        Use this version
+                      </button>
+                    )}
+                  </div>
+                )}
+                {t.notes && t.notes.length > 0 && <small className="ai-notes">{t.notes.join(' ')}</small>}
+              </div>
+            ))}
+
+            {busy && step && (
+              <div className="ai-turn assistant pending" aria-live="polite">
+                <p>
+                  <span className="ai-loom" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {STEP_TEXT[step.step]}
+                </p>
+                {step.issues && <small className="ai-notes">{step.issues.slice(0, 2).join(' ')}</small>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <form
+        className="ai-bar"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (busy) stop()
+          else send(input)
+        }}
+      >
+        <span className="ai-spark" aria-hidden="true">
+          ✦
+        </span>
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={input}
+          maxLength={AI_PROMPT_LIMIT}
+          disabled={disabled}
+          placeholder={
+            disabled ? 'Assistant unavailable' : 'Describe a cloth — “an Italian check in navy and camel”'
+          }
+          aria-label="Describe the design you want"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              send(input)
+            } else if (e.key === 'Escape') {
+              e.stopPropagation()
+              setOpen(false)
+              inputRef.current?.blur()
+            }
+          }}
+        />
+        <button
+          type="submit"
+          className={'btn ai-send' + (busy ? ' stop' : '')}
+          disabled={disabled || (!busy && !input.trim())}
+        >
+          {busy ? 'Stop' : 'Weave'}
+        </button>
+      </form>
+    </section>
+  )
+})
+
+export default AiDock
