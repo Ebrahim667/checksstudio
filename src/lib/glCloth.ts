@@ -1,5 +1,5 @@
-import type { ClothParams, RGB } from './render'
-import type { Weave } from './weaves'
+import { SHADING, type ClothParams, type RGB } from './render'
+import { weaveTable, type Weave } from './weaves'
 
 /**
  * GPU twin of `drawCloth`: the same per-pixel weave, shading and melange,
@@ -11,6 +11,12 @@ import type { Weave } from './weaves'
  * interlacement in a small rep x rep texture, so only those are re-uploaded
  * when the design changes; panning is just a uniform update.
  */
+
+/** Texels per row of a colour texture. */
+const ROW = 1024
+
+/** A number written the way GLSL wants a float: 46 becomes 46.0. */
+const glFloat = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n))
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -37,7 +43,7 @@ uniform float uRelief;
 
 out vec4 outColor;
 
-const int ROW = 1024;
+const int ROW = ${ROW};
 
 vec3 colourAt(sampler2D tex, int k) {
   return texelFetch(tex, ivec2(k % ROW, k / ROW), 0).rgb;
@@ -55,7 +61,13 @@ float hash2(uint x, uint y) {
 }
 
 float roundShade(float d, float amt) {
-  return 1.0 - amt * d * d + amt * 0.35 * max(0.0, 1.0 - abs(d + 0.35) * 3.0);
+  return 1.0 - amt * d * d
+    + amt * ${glFloat(SHADING.highlight)}
+      * max(0.0, 1.0 - abs(d + ${glFloat(SHADING.highlightOffset)}) * ${glFloat(SHADING.highlightWidth)});
+}
+
+float pinchShade(float d, float amt) {
+  return 1.0 - amt * pow(abs(d), 4.0);
 }
 
 void main() {
@@ -75,8 +87,8 @@ void main() {
   ivec2 wv = ivec2(wrap(gi, uRep), wrap(gj, uRep));
   bool warpUp = texelFetch(uWeave, wv, 0).r > 0.5;
 
-  float shadeAmt = uRelief * 0.5;
-  float pinchAmt = uRelief * 0.22;
+  float shadeAmt = uRelief * ${glFloat(SHADING.round)};
+  float pinchAmt = uRelief * ${glFloat(SHADING.pinch)};
   float du = u * 2.0 - 1.0;
   float dv = v * 2.0 - 1.0;
 
@@ -84,17 +96,17 @@ void main() {
   float shade;
   if (warpUp) {
     c = colourAt(uWarp, wi);
-    float slub = (hash2(uint(wi), 7717u) - 0.5) * uTexture * 0.22;
-    shade = (fine ? roundShade(du, shadeAmt) * (1.0 - pinchAmt * pow(abs(dv), 4.0)) : 1.0)
+    float slub = (hash2(uint(wi), ${SHADING.warpSeed}u) - 0.5) * uTexture * ${glFloat(SHADING.slub)};
+    shade = (fine ? roundShade(du, shadeAmt) * pinchShade(dv, pinchAmt) : 1.0)
       * (1.0 + slub);
   } else {
     c = colourAt(uWeft, wj);
-    float slub = (hash2(9973u, uint(wj)) - 0.5) * uTexture * 0.22;
-    shade = (fine ? roundShade(dv, shadeAmt) * (1.0 - pinchAmt * pow(abs(du), 4.0)) : 1.0)
-      * (1.0 + slub) * 0.985;
+    float slub = (hash2(${SHADING.weftSeed}u, uint(wj)) - 0.5) * uTexture * ${glFloat(SHADING.slub)};
+    shade = (fine ? roundShade(dv, shadeAmt) * pinchShade(du, pinchAmt) : 1.0)
+      * (1.0 + slub) * ${glFloat(SHADING.weftDepth)};
   }
 
-  float n = (hash2(uint(x + 1), uint(y + 1)) - 0.5) * uTexture * 46.0 / 255.0;
+  float n = (hash2(uint(x + 1), uint(y + 1)) - 0.5) * uTexture * ${glFloat(SHADING.noise)} / 255.0;
   outColor = vec4(clamp(c * shade + n, 0.0, 1.0), 1.0);
 }
 `
@@ -128,9 +140,6 @@ function makeTexture(gl: WebGL2RenderingContext): WebGLTexture {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   return t
 }
-
-/** Texels per row of a colour texture; must match ROW in the shader. */
-const ROW = 1024
 
 function uploadColours(gl: WebGL2RenderingContext, tex: WebGLTexture, colours: RGB[]) {
   const n = Math.max(1, colours.length)
@@ -211,9 +220,7 @@ export function createGlCloth(canvas: HTMLCanvasElement): GlCloth | null {
       rep = Math.max(1, weave.repeat)
       uploadColours(gl, warpTex, warp)
       uploadColours(gl, weftTex, weft)
-      const table = new Uint8Array(rep * rep)
-      for (let j = 0; j < rep; j++)
-        for (let i = 0; i < rep; i++) table[j * rep + i] = weave.up(i, j) ? 255 : 0
+      const table = weaveTable(weave, 255)
       gl.bindTexture(gl.TEXTURE_2D, weaveTex)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, rep, rep, 0, gl.RED, gl.UNSIGNED_BYTE, table)

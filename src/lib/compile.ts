@@ -1,6 +1,7 @@
 import type { Design, Run } from '../types'
 import { buildSett, parseFormula } from './formula'
 import { hexToRgb, type RGB } from './render'
+import { FALLBACK_HEX } from './presets'
 import { getWeave, type Weave } from './weaves'
 
 export interface Compiled {
@@ -13,6 +14,9 @@ export interface Compiled {
   warpAxis: number
   weftAxis: number
   weave: Weave
+  /** Problems in each formula, and all of them together without repeats. */
+  warpErrors: string[]
+  weftErrors: string[]
   errors: string[]
   ok: boolean
 }
@@ -21,7 +25,7 @@ export interface Compiled {
 export function compile(design: Design): Compiled {
   const keys = design.palette.map((s) => s.key)
   const lookup = new Map(design.palette.map((s) => [s.key, hexToRgb(s.hex)]))
-  const grey: RGB = [136, 136, 136]
+  const grey = hexToRgb(FALLBACK_HEX)
   const toRgb = (k: string) => lookup.get(k) ?? grey
 
   const warpParse = parseFormula(design.warpFormula, keys)
@@ -45,6 +49,8 @@ export function compile(design: Design): Compiled {
     warpAxis: warpSett.axis,
     weftAxis: weftSett.axis,
     weave: getWeave(design.weave),
+    warpErrors: warpParse.errors,
+    weftErrors: weftParse.errors,
     errors,
     ok: warpSett.threads.length > 0 && weftSett.threads.length > 0,
   }

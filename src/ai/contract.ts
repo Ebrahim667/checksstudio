@@ -53,5 +53,8 @@ export interface AiHealth {
   model: string
 }
 
+/** The .env variable that holds the Gemini API key. Named once, used by both sides. */
+export const AI_KEY_NAME = 'GEMINI_API_KEY'
+
 export const AI_PROMPT_LIMIT = 2000
 export const AI_HISTORY_LIMIT = 10

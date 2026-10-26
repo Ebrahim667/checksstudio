@@ -37,3 +37,14 @@ export interface Design {
   epi: number
   updatedAt: number
 }
+
+/** A change to the design: the fields to set, or a function of the current design. */
+export type DesignPatch = Partial<Design> | ((d: Design) => Partial<Design>)
+
+/**
+ * Applies a change as one undo step. Changes sharing a `tag` within a moment
+ * (dragging a slider, typing) merge into a single step.
+ */
+export type DesignChange = (patch: DesignPatch, tag?: string) => void
+
+export type Theme = 'light' | 'dark'

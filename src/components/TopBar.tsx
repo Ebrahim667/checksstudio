@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Design } from '../types'
+import type { Design, DesignChange, Swatch, Theme } from '../types'
 import type { Compiled } from '../lib/compile'
-import SettStrip from './SettStrip'
-
-type Patch = Partial<Design> | ((d: Design) => Partial<Design>)
 
 interface Props {
   design: Design
   compiled: Compiled
-  onChange: (patch: Patch, tag?: string) => void
+  onChange: DesignChange
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
@@ -22,6 +19,8 @@ interface Props {
   onImport: (file: File) => void
   onOpenGallery: () => void
   onOpenHelp: () => void
+  theme: Theme
+  onToggleTheme: () => void
 }
 
 export default function TopBar(p: Props) {
@@ -39,10 +38,16 @@ export default function TopBar(p: Props) {
     return () => document.removeEventListener('mousedown', close)
   }, [menu])
 
-  const insert = (key: string, target: 'warp' | 'weft') => {
-    const field = target === 'warp' ? 'warpFormula' : 'weftFormula'
-    onChange((d) => ({ [field]: (d[field].trim() + ' 4' + key).trim() }), 'insert-' + target)
-  }
+  const insert = (key: string, field: 'warpFormula' | 'weftFormula') =>
+    onChange((d) => ({ [field]: (d[field].trim() + ' 4' + key).trim() }), 'insert-' + field)
+
+  const exportItems = [
+    { label: 'Seamless repeat (PNG)', hint: 'One perfect tile — use as a pattern fill', run: p.onExportTile },
+    { label: 'Large swatch (PNG)', hint: '1600px square, centred on the pivot', run: p.onExportSwatch },
+    { label: 'Thread count (TXT)', hint: 'The written sett, for the mill', run: p.onExportCount },
+    { label: 'Design file (JSON)', hint: 'Back up or hand to someone else', run: p.onExportJson },
+    { label: 'Import design file…', hint: 'Open a .cheaks.json', run: () => fileRef.current?.click() },
+  ]
 
   return (
     <header className="topbar">
@@ -89,26 +94,18 @@ export default function TopBar(p: Props) {
             </button>
             {menu && (
               <div className="menu">
-                <button onClick={() => { setMenu(false); p.onExportTile() }}>
-                  Seamless repeat (PNG)
-                  <small>One perfect tile — use as a pattern fill</small>
-                </button>
-                <button onClick={() => { setMenu(false); p.onExportSwatch() }}>
-                  Large swatch (PNG)
-                  <small>1600px square, centred on the pivot</small>
-                </button>
-                <button onClick={() => { setMenu(false); p.onExportCount() }}>
-                  Thread count (TXT)
-                  <small>The written sett, for the mill</small>
-                </button>
-                <button onClick={() => { setMenu(false); p.onExportJson() }}>
-                  Design file (JSON)
-                  <small>Back up or hand to someone else</small>
-                </button>
-                <button onClick={() => { setMenu(false); fileRef.current?.click() }}>
-                  Import design file…
-                  <small>Open a .cheak.json</small>
-                </button>
+                {exportItems.map((item) => (
+                  <button
+                    key={item.label}
+                    onClick={() => {
+                      setMenu(false)
+                      item.run()
+                    }}
+                  >
+                    {item.label}
+                    <small>{item.hint}</small>
+                  </button>
+                ))}
               </div>
             )}
             <input
@@ -123,6 +120,16 @@ export default function TopBar(p: Props) {
               }}
             />
           </div>
+          <button
+            className="theme-switch"
+            onClick={p.onToggleTheme}
+            role="switch"
+            aria-checked={p.theme === 'dark'}
+            aria-label="Dark mode"
+            title={p.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <span className="theme-knob" aria-hidden="true" />
+          </button>
           <button className="icon-btn" onClick={p.onOpenHelp} title="How the formula works (?)">
             ?
           </button>
@@ -154,54 +161,28 @@ export default function TopBar(p: Props) {
         </div>
 
         <div className="formula-fields">
-          <div className="formula-line">
-            <span className="axis-tag">Warp<small>↕ vertical</small></span>
-            <input
-              id="warp-formula"
-              className={'formula-input' + (compiled.errors.length ? ' has-error' : '')}
-              value={design.warpFormula}
-              spellCheck={false}
-              autoCapitalize="characters"
-              placeholder="e.g. 2E 3F 12A 4B"
-              onChange={(e) => onChange({ warpFormula: e.target.value }, 'warp-formula')}
-            />
-            <div className="quick-keys">
-              {design.palette.map((s) => (
-                <button
-                  key={s.key}
-                  style={{ background: s.hex }}
-                  onClick={() => insert(s.key, 'warp')}
-                  title={'Add 4 threads of ' + s.name}
-                >
-                  <span>{s.key}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
+          <FormulaLine
+            id="warp-formula"
+            axis="Warp"
+            direction="↕ vertical"
+            value={design.warpFormula}
+            placeholder="e.g. 2E 3F 12A 4B"
+            hasError={compiled.warpErrors.length > 0}
+            palette={design.palette}
+            onType={(text) => onChange({ warpFormula: text }, 'warp-formula')}
+            onAdd={(key) => insert(key, 'warpFormula')}
+          />
           {!design.linked && (
-            <div className="formula-line">
-              <span className="axis-tag">Weft<small>↔ horizontal</small></span>
-              <input
-                className="formula-input"
-                value={design.weftFormula}
-                spellCheck={false}
-                placeholder="e.g. 6C 2A 18D"
-                onChange={(e) => onChange({ weftFormula: e.target.value }, 'weft-formula')}
-              />
-              <div className="quick-keys">
-                {design.palette.map((s) => (
-                  <button
-                    key={s.key}
-                    style={{ background: s.hex }}
-                    onClick={() => insert(s.key, 'weft')}
-                    title={'Add 4 threads of ' + s.name}
-                  >
-                    <span>{s.key}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <FormulaLine
+              axis="Weft"
+              direction="↔ horizontal"
+              value={design.weftFormula}
+              placeholder="e.g. 6C 2A 18D"
+              hasError={compiled.weftErrors.length > 0}
+              palette={design.palette}
+              onType={(text) => onChange({ weftFormula: text }, 'weft-formula')}
+              onAdd={(key) => insert(key, 'weftFormula')}
+            />
           )}
         </div>
 
@@ -209,12 +190,8 @@ export default function TopBar(p: Props) {
           <input
             type="checkbox"
             checked={design.linked}
-            onChange={(e) =>
-              onChange({
-                linked: e.target.checked,
-                weftFormula: e.target.checked ? design.warpFormula : design.weftFormula || design.warpFormula,
-              })
-            }
+            // Either way the weft starts as a copy of the warp, so the cloth does not jump.
+            onChange={(e) => onChange({ linked: e.target.checked, weftFormula: design.warpFormula })}
           />
           <span>Square check</span>
           <small>weft = warp</small>
@@ -228,8 +205,49 @@ export default function TopBar(p: Props) {
           ))}
         </div>
       )}
-
-      <SettStrip design={design} compiled={compiled} onChange={onChange} />
     </header>
+  )
+}
+
+/** One formula box with its axis label and the colour keys that append to it. */
+function FormulaLine(props: {
+  id?: string
+  axis: string
+  direction: string
+  value: string
+  placeholder: string
+  hasError: boolean
+  palette: Swatch[]
+  onType: (text: string) => void
+  onAdd: (key: string) => void
+}) {
+  return (
+    <div className="formula-line">
+      <span className="axis-tag">
+        {props.axis}
+        <small>{props.direction}</small>
+      </span>
+      <input
+        id={props.id}
+        className={'formula-input' + (props.hasError ? ' has-error' : '')}
+        value={props.value}
+        spellCheck={false}
+        autoCapitalize="characters"
+        placeholder={props.placeholder}
+        onChange={(e) => props.onType(e.target.value)}
+      />
+      <div className="quick-keys">
+        {props.palette.map((s) => (
+          <button
+            key={s.key}
+            style={{ background: s.hex }}
+            onClick={() => props.onAdd(s.key)}
+            title={'Add 4 threads of ' + s.name}
+          >
+            <span>{s.key}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }

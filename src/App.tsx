@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Design } from './types'
+import type { Design, DesignPatch, Theme } from './types'
 import { compile } from './lib/compile'
 import { defaultDesign, designFromPreset, DESIGN_PRESETS, makeId } from './lib/presets'
+import { asDesign } from './lib/rules'
 import {
   recallCurrent,
   rememberCurrent,
@@ -11,6 +12,7 @@ import {
   duplicateInGallery,
   isFirstVisit,
   markVisited,
+  rememberTheme,
   type SavedDesign,
 } from './lib/storage'
 import { shareUrl, takeDesignFromUrl } from './lib/share'
@@ -34,6 +36,9 @@ import type { AiDesign } from './ai/contract'
 
 const HISTORY_LIMIT = 80
 
+/** index.html picks the theme (saved choice, else the system's) before the first paint. */
+const initialTheme = (): Theme => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+
 export default function App() {
   // A design arriving on a share link wins over whatever was left on this device.
   const [sharedDesign] = useState(takeDesignFromUrl)
@@ -51,6 +56,7 @@ export default function App() {
   const [mobilePanel, setMobilePanel] = useState<'colors' | 'ground' | null>(null)
   const [toast, setToast] = useState('')
   const [guides, setGuides] = useState(true)
+  const [theme, setTheme] = useState<Theme>(initialTheme)
   const aiRef = useRef<AiDockHandle>(null)
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export default function App() {
    * (dragging a slider, typing in a formula) into a single undo step.
    */
   const update = useCallback(
-    (patch: Partial<Design> | ((d: Design) => Partial<Design>), tag?: string) => {
+    (patch: DesignPatch, tag?: string) => {
       setDesignRaw((current) => {
         const changes = typeof patch === 'function' ? patch(current) : patch
         const next = { ...current, ...changes, updatedAt: Date.now() }
@@ -133,6 +139,13 @@ export default function App() {
   )
 
   useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    // The browser's own chrome (mobile address bar) follows the theme too.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#111214' : '#f1f1ee')
+    rememberTheme(theme)
+  }, [theme])
+
+  useEffect(() => {
     const t = window.setTimeout(() => rememberCurrent(design), 400)
     return () => window.clearTimeout(t)
   }, [design])
@@ -171,13 +184,14 @@ export default function App() {
     (file: File) => {
       const reader = new FileReader()
       reader.onload = () => {
+        let d: Design | null = null
         try {
-          const d = JSON.parse(String(reader.result)) as Design
-          if (!d.warpFormula) throw new Error('not a design')
-          load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
+          d = asDesign(JSON.parse(String(reader.result)))
         } catch {
-          say('That file is not a Cheaks design')
+          /* not JSON */
         }
+        if (d) load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
+        else say('That file is not a Cheaks design')
       }
       reader.readAsText(file)
     },
@@ -230,6 +244,8 @@ export default function App() {
         onImport={importJson}
         onOpenGallery={() => setShowGallery(true)}
         onOpenHelp={() => setShowHelp(true)}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
       <div className="workspace">
@@ -243,7 +259,7 @@ export default function App() {
 
         <main className="stage">
           <div className="stage-body">
-            <LoomCanvas design={design} compiled={compiled} guides={guides} onChange={update} />
+            <LoomCanvas design={design} compiled={compiled} guides={guides} theme={theme} onChange={update} />
             <AiDock ref={aiRef} design={design} onApply={applyAi} />
           </div>
           <div className="stage-foot">

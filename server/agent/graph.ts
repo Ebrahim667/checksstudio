@@ -1,9 +1,9 @@
-import { ChatAnthropic } from '@langchain/anthropic'
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai'
 import { AIMessage, HumanMessage, SystemMessage, type BaseMessage } from '@langchain/core/messages'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
 import type { AiDesign, AiEvent, AiRequest } from '../../src/ai/contract'
-import { AI_HISTORY_LIMIT } from '../../src/ai/contract'
+import { AI_HISTORY_LIMIT, AI_KEY_NAME } from '../../src/ai/contract'
 import { SYSTEM_PROMPT } from './knowledge'
 import { ProposalSchema, type Proposal } from './schema'
 import { checkDesign, mergeForScope } from './validate'
@@ -21,8 +21,7 @@ import { checkDesign, mergeForScope } from './validate'
  * MAX_ATTEMPTS times, so what reaches the browser always renders.
  */
 
-export const MODEL = process.env.LLM_MODEL ?? 'claude-opus-5-5'
-const EFFORT = (process.env.LLM_EFFORT ?? 'medium') as 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export const MODEL = process.env.LLM_MODEL || 'gemini-3.8-flash'
 const MAX_ATTEMPTS = 3
 
 const State = Annotation.Root({
@@ -41,21 +40,18 @@ export interface Designer {
   invoke(messages: BaseMessage[], config?: RunnableConfig): Promise<Proposal>
 }
 
-function anthropicDesigner(): Designer {
-  const llm = new ChatAnthropic({
+function geminiDesigner(): Designer {
+  const llm = new ChatGoogleGenerativeAI({
     model: MODEL,
-    maxTokens: 16000,
-    outputConfig: { effort: EFFORT },
+    apiKey: process.env[AI_KEY_NAME],
+    maxOutputTokens: 16000,
   })
-  // Native structured outputs (output_config.format). The default
-  // "functionCalling" method forces a tool call, which current models reject.
-  return llm.withStructuredOutput(ProposalSchema, { method: 'jsonSchema', name: 'cheak_design' })
+  // Gemini's native structured output (responseSchema): the reply always
+  // matches ProposalSchema, so it parses without a tool call.
+  return llm.withStructuredOutput(ProposalSchema, { method: 'jsonSchema', name: 'cheaks_design' })
 }
 
-// The system prompt never changes between requests, so cache it.
-const system = new SystemMessage({
-  content: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
-})
+const system = new SystemMessage(SYSTEM_PROMPT)
 
 const SCOPE_TEXT: Record<AiRequest['scope'], string> = {
   all: 'You may change everything: palette, formulas, mode, weave and cloth settings.',
@@ -70,9 +66,12 @@ function describeCurrent(req: AiRequest): string {
 
 function buildMessages(state: GraphState): BaseMessage[] {
   const req = state.request
-  const history = req.history
-    .slice(-AI_HISTORY_LIMIT)
-    .map((t) => (t.role === 'user' ? new HumanMessage(t.text) : new AIMessage(t.text)))
+  const recent = req.history.slice(-AI_HISTORY_LIMIT)
+  // Trimming can leave an assistant turn first; the conversation must open with the user.
+  const firstUser = recent.findIndex((t) => t.role === 'user')
+  const history = (firstUser < 0 ? [] : recent.slice(firstUser)).map((t) =>
+    t.role === 'user' ? new HumanMessage(t.text) : new AIMessage(t.text),
+  )
 
   const messages: BaseMessage[] = [
     system,
@@ -128,7 +127,7 @@ export function buildDesignGraph(designer: Designer) {
 
 type DesignGraph = ReturnType<typeof buildDesignGraph>
 
-// Built on first use: ChatAnthropic throws without an API key, and the server
+// Built on first use: the model client needs the API key, and the server
 // should still start (and say so) when the key is missing.
 let defaultGraph: DesignGraph | null = null
 
@@ -136,7 +135,7 @@ let defaultGraph: DesignGraph | null = null
 export async function* runDesignAgent(
   request: AiRequest,
   signal: AbortSignal,
-  graph: DesignGraph = (defaultGraph ??= buildDesignGraph(anthropicDesigner())),
+  graph: DesignGraph = (defaultGraph ??= buildDesignGraph(geminiDesigner())),
 ): AsyncGenerator<AiEvent> {
   yield { type: 'step', step: 'designing', attempt: 1 }
 

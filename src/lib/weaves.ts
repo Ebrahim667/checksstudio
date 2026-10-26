@@ -6,6 +6,9 @@
  * on top here?". When the warp is up you see the warp colour, otherwise the
  * weft colour. Everything the canvas draws comes out of this one question.
  */
+import { DEFAULTS } from './presets'
+import { mod } from './rules'
+
 export interface Weave {
   id: string
   name: string
@@ -15,8 +18,6 @@ export interface Weave {
   repeat: number
   up: (i: number, j: number) => boolean
 }
-
-const mod = (n: number, m: number) => ((n % m) + m) % m
 
 /** Standard continuous twill: `up` ends over `down` ends, moving one step per pick. */
 function twill(up: number, down: number, s = false) {
@@ -31,6 +32,18 @@ function zigzag(width: number) {
     const local = mod(i, width)
     return seg * width + (seg % 2 === 0 ? local : width - 1 - local)
   }
+}
+
+/** A 2/2 twill that flips direction every `width` ends: the tweed arrow. */
+function herringbone(width: number) {
+  const z = zigzag(width)
+  return (i: number, j: number) => mod(z(i) - j, 4) < 2
+}
+
+/** Zigzags in both directions at once, so the twill closes into diamonds. */
+function diamond(width: number) {
+  const z = zigzag(width)
+  return (i: number, j: number) => mod(z(i) - z(j), 4) < 2
 }
 
 /** Reads a hand-written drawdown. '#' = warp up, '.' = weft up. Row = pick. */
@@ -128,10 +141,7 @@ export const WEAVES: Weave[] = [
     group: 'Fancy',
     hint: '2/2 twill that flips direction every few ends — the classic tweed arrow.',
     repeat: 16,
-    up: (() => {
-      const z = zigzag(8)
-      return (i: number, j: number) => mod(z(i) - j, 4) < 2
-    })(),
+    up: herringbone(8),
   },
   {
     id: 'herringboneWide',
@@ -139,10 +149,7 @@ export const WEAVES: Weave[] = [
     group: 'Fancy',
     hint: 'A lazier zigzag over 16 ends. Shows off long colour runs.',
     repeat: 32,
-    up: (() => {
-      const z = zigzag(16)
-      return (i: number, j: number) => mod(z(i) - j, 4) < 2
-    })(),
+    up: herringbone(16),
   },
   {
     id: 'gooseeye',
@@ -150,10 +157,7 @@ export const WEAVES: Weave[] = [
     group: 'Fancy',
     hint: 'Zigzag in both directions at once — a diamond twill full of small lozenges.',
     repeat: 16,
-    up: (() => {
-      const z = zigzag(8)
-      return (i: number, j: number) => mod(z(i) - z(j), 4) < 2
-    })(),
+    up: diamond(8),
   },
   {
     id: 'birdseye',
@@ -161,10 +165,7 @@ export const WEAVES: Weave[] = [
     group: 'Fancy',
     hint: 'A tiny diamond on four ends. Reads almost solid from a distance, alive up close.',
     repeat: 8,
-    up: (() => {
-      const z = zigzag(4)
-      return (i: number, j: number) => mod(z(i) - z(j), 4) < 2
-    })(),
+    up: diamond(4),
   },
   {
     id: 'crow',
@@ -233,7 +234,18 @@ export const WEAVE_MAP: Record<string, Weave> = Object.fromEntries(
 )
 
 export function getWeave(id: string): Weave {
-  return WEAVE_MAP[id] ?? WEAVE_MAP.twill22z
+  return WEAVE_MAP[id] ?? WEAVE_MAP[DEFAULTS.weave]
+}
+
+/**
+ * The weave's interlacement over one repeat, as a flat rep × rep table:
+ * `on` where the warp is up, 0 where the weft is. Both renderers draw from it.
+ */
+export function weaveTable(weave: Weave, on = 1): Uint8Array {
+  const rep = Math.max(1, weave.repeat)
+  const table = new Uint8Array(rep * rep)
+  for (let j = 0; j < rep; j++) for (let i = 0; i < rep; i++) table[j * rep + i] = weave.up(i, j) ? on : 0
+  return table
 }
 
 export const WEAVE_GROUPS = ['Plain', 'Twill', 'Fancy', 'Satin'] as const

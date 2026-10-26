@@ -1,12 +1,13 @@
 import { hexToRgb, rgbToHex, type RGB } from './render'
+import { clamp } from './rules'
 
-export interface HSL {
+interface HSL {
   h: number
   s: number
   l: number
 }
 
-export function hexToHsl(hex: string): HSL {
+function hexToHsl(hex: string): HSL {
   const [r0, g0, b0] = hexToRgb(hex).map((v) => v / 255) as RGB
   const max = Math.max(r0, g0, b0)
   const min = Math.min(r0, g0, b0)
@@ -21,7 +22,7 @@ export function hexToHsl(hex: string): HSL {
   return { h: h * 360, s, l }
 }
 
-export function hslToHex({ h, s, l }: HSL): string {
+function hslToHex({ h, s, l }: HSL): string {
   const hh = ((h % 360) + 360) % 360 / 360
   if (s === 0) {
     const v = l * 255
@@ -45,8 +46,8 @@ export function shift(hex: string, dh: number, ds = 0, dl = 0): string {
   const c = hexToHsl(hex)
   return hslToHex({
     h: c.h + dh,
-    s: Math.max(0, Math.min(1, c.s + ds)),
-    l: Math.max(0, Math.min(1, c.l + dl)),
+    s: clamp(c.s + ds, 0, 1),
+    l: clamp(c.l + dl, 0, 1),
   })
 }
 

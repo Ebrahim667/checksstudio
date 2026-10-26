@@ -1,5 +1,6 @@
 import type { Design } from '../types'
 import { makeId } from './presets'
+import { asDesign } from './rules'
 
 /**
  * Designs travel as a URL fragment, so a design can be handed to anyone with a
@@ -38,7 +39,7 @@ function pack(d: Design) {
   }
 }
 
-export function encodeDesign(d: Design): string {
+function encodeDesign(d: Design): string {
   return toBase64Url(JSON.stringify(pack(d)))
 }
 
@@ -47,28 +48,29 @@ export function shareUrl(d: Design): string {
   return `${origin}${pathname}#d=${encodeDesign(d)}`
 }
 
-export function decodeDesign(code: string): Design | null {
+function decodeDesign(code: string): Design | null {
   try {
     const raw = JSON.parse(fromBase64Url(code)) as ReturnType<typeof pack>
     if (!raw || !raw.w) return null
-    return {
+    // Missing or out-of-range settings are filled in and clamped by asDesign.
+    return asDesign({
       id: makeId(),
       name: raw.n || 'Shared design',
       warpFormula: raw.w,
-      weftFormula: raw.f ?? raw.w,
+      weftFormula: raw.f,
       linked: raw.l !== 0,
       mode: raw.m ? 'mirror' : 'repeat',
       palette: (raw.p ?? []).map((s, i) => {
         const [key, hex, ...name] = s.split('|')
-        return { key: key || String.fromCharCode(65 + i), hex: hex || '#888888', name: name.join('|') || 'Colour' }
+        return { key: key || String.fromCharCode(65 + i), hex: hex || '', name: name.join('|') || 'Colour' }
       }),
-      weave: raw.g || 'twill22z',
-      threadSize: raw.t || 4,
-      texture: (raw.x ?? 35) / 100,
-      relief: (raw.r ?? 55) / 100,
-      epi: raw.e || 60,
+      weave: raw.g,
+      threadSize: raw.t,
+      texture: raw.x === undefined ? undefined : raw.x / 100,
+      relief: raw.r === undefined ? undefined : raw.r / 100,
+      epi: raw.e,
       updatedAt: Date.now(),
-    }
+    })
   } catch {
     return null
   }

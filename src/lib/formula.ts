@@ -1,10 +1,9 @@
 import type { Run, ColorKey, SettMode } from '../types'
+import { LIMITS } from './rules'
 
 export interface ParseResult {
   runs: Run[]
   errors: string[]
-  /** Character ranges of tokens, so the editor can highlight what it understood. */
-  tokens: { start: number; end: number; run: Run | null }[]
 }
 
 const TOKEN = /(\d+)\s*([A-Za-z])|([A-Za-z])\s*(\d+)|(\S+)/g
@@ -21,20 +20,16 @@ const TOKEN = /(\d+)\s*([A-Za-z])|([A-Za-z])\s*(\d+)|(\S+)/g
 export function parseFormula(src: string, available: ColorKey[]): ParseResult {
   const runs: Run[] = []
   const errors: string[] = []
-  const tokens: ParseResult['tokens'] = []
   const clean = src.replace(/[,/|]+/g, ' ')
   const have = new Set(available.map((k) => k.toUpperCase()))
 
   TOKEN.lastIndex = 0
   let m: RegExpExecArray | null
   while ((m = TOKEN.exec(clean))) {
-    const start = m.index
-    const end = start + m[0].length
     const junk = m[5]
     if (junk !== undefined) {
       if (junk === '-' || junk === '.') continue
       errors.push(`Don't know what to do with "${junk}"`)
-      tokens.push({ start, end, run: null })
       continue
     }
     const rawCount = m[1] ?? m[4]
@@ -43,34 +38,24 @@ export function parseFormula(src: string, available: ColorKey[]): ParseResult {
 
     if (!have.has(rawKey)) {
       errors.push(`Colour ${rawKey} isn't in your palette`)
-      tokens.push({ start, end, run: null })
       continue
     }
-    if (!Number.isFinite(count) || count < 1) {
+    if (!Number.isFinite(count) || count < LIMITS.runCount.min) {
       errors.push(`${rawCount}${rawKey} needs at least 1 thread`)
-      tokens.push({ start, end, run: null })
       continue
     }
-    if (count > 400) {
-      errors.push(`${count}${rawKey} is too wide — keep runs under 400 threads`)
-      tokens.push({ start, end, run: null })
+    if (count > LIMITS.runCount.max) {
+      errors.push(`${count}${rawKey} is too wide — keep runs to ${LIMITS.runCount.max} threads or fewer`)
       continue
     }
-    const run = { count, key: rawKey }
-    runs.push(run)
-    tokens.push({ start, end, run })
+    runs.push({ count, key: rawKey })
   }
 
-  return { runs, errors, tokens }
-}
-
-/** Renders runs back to canonical text: `2E 3F 8A`. */
-export function formatRuns(runs: Run[]): string {
-  return runs.map((r) => `${r.count}${r.key}`).join(' ')
+  return { runs, errors }
 }
 
 /** Merges neighbouring runs of the same colour. */
-export function normalise(runs: Run[]): Run[] {
+function normalise(runs: Run[]): Run[] {
   const out: Run[] = []
   for (const r of runs) {
     const last = out[out.length - 1]
@@ -85,7 +70,7 @@ export interface Sett {
   threads: ColorKey[]
   /** Thread index inside `threads` that sits on the mirror axis (design centre). */
   axis: number
-  /** Runs after mirroring — handy for the ruler strip. */
+  /** Runs after mirroring — the full written thread count. */
   runs: Run[]
 }
 

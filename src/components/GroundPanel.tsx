@@ -1,16 +1,17 @@
-import { useMemo } from 'react'
-import type { Design } from '../types'
+import type { Design, DesignChange } from '../types'
 import type { Compiled } from '../lib/compile'
 import { WEAVE_GROUPS, WEAVES } from '../lib/weaves'
-import { luminance } from '../lib/render'
+import { LIMITS } from '../lib/rules'
 import WeaveThumb from './WeaveThumb'
 
-type Patch = Partial<Design> | ((d: Design) => Partial<Design>)
+/** Weave diagrams are always drawn in plain black and white, whatever the palette. */
+const THUMB_DARK = '#111111'
+const THUMB_LIGHT = '#f4f4f2'
 
 interface Props {
   design: Design
   compiled: Compiled
-  onChange: (patch: Patch, tag?: string) => void
+  onChange: DesignChange
   open: boolean
   onClose: () => void
 }
@@ -57,12 +58,6 @@ function Slider({
 }
 
 export default function GroundPanel({ design, compiled, onChange, open, onClose }: Props) {
-  /** Thumbnails read best with the palette's own extremes. */
-  const [dark, light] = useMemo(() => {
-    const sorted = [...design.palette].sort((a, b) => luminance(a.hex) - luminance(b.hex))
-    return [sorted[0]?.hex ?? '#222222', sorted[sorted.length - 1]?.hex ?? '#dddddd']
-  }, [design.palette])
-
   const repeatInches = compiled.warp.length / Math.max(1, design.epi)
 
   return (
@@ -80,7 +75,7 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
       </p>
 
       <div className="weave-current">
-        <WeaveThumb weave={compiled.weave} warp={dark} weft={light} size={62} cell={5} />
+        <WeaveThumb weave={compiled.weave} warp={THUMB_DARK} weft={THUMB_LIGHT} size={62} cell={5} />
         <div>
           <strong>{compiled.weave.name}</strong>
           <small>{compiled.weave.hint}</small>
@@ -99,7 +94,7 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
                   onClick={() => onChange({ weave: w.id })}
                   title={w.hint}
                 >
-                  <WeaveThumb weave={w} warp={dark} weft={light} />
+                  <WeaveThumb weave={w} warp={THUMB_DARK} weft={THUMB_LIGHT} />
                   <span>{w.name}</span>
                 </button>
               ))}
@@ -114,8 +109,8 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
           label="Thread size"
           hint="How big each single thread is drawn on screen."
           value={design.threadSize}
-          min={1}
-          max={14}
+          min={LIMITS.threadSize.min}
+          max={LIMITS.threadSize.max}
           suffix="px"
           onChange={(v) => onChange({ threadSize: v }, 'threadSize')}
         />
@@ -123,8 +118,8 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
           label="Yarn texture"
           hint="Melange and slub — flat worsted at zero, hairy tweed at full."
           value={design.texture}
-          min={0}
-          max={1}
+          min={LIMITS.texture.min}
+          max={LIMITS.texture.max}
           step={0.01}
           onChange={(v) => onChange({ texture: v }, 'texture')}
         />
@@ -132,8 +127,8 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
           label="Relief"
           hint="How rounded and three-dimensional each thread looks."
           value={design.relief}
-          min={0}
-          max={1}
+          min={LIMITS.relief.min}
+          max={LIMITS.relief.max}
           step={0.01}
           onChange={(v) => onChange({ relief: v }, 'relief')}
         />
@@ -141,8 +136,8 @@ export default function GroundPanel({ design, compiled, onChange, open, onClose 
           label="Sett density"
           hint="Ends per inch on the loom — sets the real-world size of the repeat."
           value={design.epi}
-          min={16}
-          max={140}
+          min={LIMITS.epi.min}
+          max={LIMITS.epi.max}
           suffix=" epi"
           onChange={(v) => onChange({ epi: v }, 'epi')}
         />

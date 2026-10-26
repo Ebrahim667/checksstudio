@@ -92,13 +92,25 @@ export const PALETTE_PRESETS: { name: string; colors: Swatch[] }[] = [
   },
 ]
 
-const base = {
-  linked: true,
-  mode: 'mirror' as const,
+/** Cloth settings a design starts with, and falls back to when a file or link leaves one out. */
+export const DEFAULTS = {
+  weave: 'twill22z',
   threadSize: 4,
   texture: 0.35,
   relief: 0.55,
   epi: 60,
+}
+
+/** Grey for a colour that is missing or unreadable. */
+export const FALLBACK_HEX = '#888888'
+
+const base = {
+  linked: true,
+  mode: 'mirror' as const,
+  threadSize: DEFAULTS.threadSize,
+  texture: DEFAULTS.texture,
+  relief: DEFAULTS.relief,
+  epi: DEFAULTS.epi,
 }
 
 export interface Preset extends Omit<Design, 'id' | 'updatedAt'> {

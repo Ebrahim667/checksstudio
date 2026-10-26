@@ -1,10 +1,11 @@
 import { DESIGN_PRESETS, MAX_SLOTS, MIN_SLOTS } from '../../src/lib/presets'
+import { LIMITS } from '../../src/lib/rules'
 import { WEAVES } from '../../src/lib/weaves'
 
 /**
  * The system prompt. It is built once at start-up from the app's own data
  * (weaves, presets) so it never drifts from what the app can actually draw,
- * and it stays byte-identical between requests so prompt caching works.
+ * and it stays byte-identical between requests so the provider can cache it.
  */
 
 const GRAMMAR = `
@@ -14,7 +15,7 @@ A design is a palette of lettered colour slots plus a thread formula.
 
 Formula grammar
 - A run is a count and a slot letter: "12A" = 12 threads of colour A. Runs are separated by spaces.
-- Only letters that exist in the palette may be used. Counts are whole numbers from 1 to 400.
+- Only letters that exist in the palette may be used. Counts are whole numbers from ${LIMITS.runCount.min} to ${LIMITS.runCount.max}.
 - The formula is read from the CENTRE of the design outwards to the edge, as a sett is read on the loom.
 - Warp = vertical threads, weft = horizontal threads. With linked = true the weft repeats the warp
   (a true square check) and weftFormula must be identical to warpFormula.

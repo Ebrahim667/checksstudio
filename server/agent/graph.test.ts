@@ -99,6 +99,19 @@ test('"pattern only" keeps the palette on screen', async () => {
   assert.equal(result.design.warpFormula, good.warpFormula)
 })
 
+test('trimmed history never opens with an assistant turn', async () => {
+  const designer = scripted({ kind: 'design', reply: 'ok', design: good })
+  const history = [
+    { role: 'assistant' as const, text: 'left over from a trimmed exchange' },
+    { role: 'user' as const, text: 'earlier' },
+    { role: 'assistant' as const, text: 'earlier reply' },
+  ]
+  await collect(designer, request({ history }))
+  const sent = designer.calls[0]
+  assert.equal(sent.length, 4) // system, user, assistant, this turn
+  assert.equal(sent[1].content, 'earlier')
+})
+
 test('the current design and scope reach the model', async () => {
   const designer = scripted({ kind: 'design', reply: 'ok', design: good })
   await collect(designer, request({ history: [{ role: 'user', text: 'earlier' }] }))

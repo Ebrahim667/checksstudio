@@ -1,26 +1,36 @@
-import type { Design } from '../types'
+import type { Design, Theme } from '../types'
 import { makeId } from './presets'
+import { asDesign } from './rules'
 
 const GALLERY_KEY = 'cheaks.gallery.v2'
 const CURRENT_KEY = 'cheaks.current.v2'
 const SEEN_KEY = 'cheaks.seen.v2'
+/** Also read by the small script in index.html, which applies the theme before the app loads. */
+const THEME_KEY = 'cheaks.theme'
 
 export interface SavedDesign extends Design {
   thumb?: string
 }
 
-function safeParse<T>(raw: string | null, fallback: T): T {
-  if (!raw) return fallback
+/** Reads and parses a stored value. Blocked storage or bad JSON just gives null. */
+function readJson(key: string): unknown {
   try {
-    return JSON.parse(raw) as T
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : null
   } catch {
-    return fallback
+    return null
   }
 }
 
 export function loadGallery(): SavedDesign[] {
-  const list = safeParse<SavedDesign[]>(localStorage.getItem(GALLERY_KEY), [])
-  return Array.isArray(list) ? list.sort((a, b) => b.updatedAt - a.updatedAt) : []
+  const list = readJson(GALLERY_KEY)
+  if (!Array.isArray(list)) return []
+  return list
+    .flatMap((item: SavedDesign) => {
+      const design = asDesign(item)
+      return design ? [{ ...design, thumb: item.thumb }] : []
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 function writeGallery(list: SavedDesign[]) {
@@ -78,6 +88,14 @@ export function markVisited() {
   }
 }
 
+export function rememberTheme(theme: Theme) {
+  try {
+    localStorage.setItem(THEME_KEY, theme)
+  } catch {
+    /* not remembered, still applied */
+  }
+}
+
 export function rememberCurrent(design: Design) {
   try {
     localStorage.setItem(CURRENT_KEY, JSON.stringify(design))
@@ -87,6 +105,5 @@ export function rememberCurrent(design: Design) {
 }
 
 export function recallCurrent(): Design | null {
-  const d = safeParse<Design | null>(localStorage.getItem(CURRENT_KEY), null)
-  return d && typeof d === 'object' && 'warpFormula' in d ? d : null
+  return asDesign(readJson(CURRENT_KEY))
 }

@@ -1,10 +1,11 @@
 import { z } from 'zod'
-import { SLOT_KEYS } from '../../src/lib/presets'
+import { MAX_SLOTS, MIN_SLOTS, SLOT_KEYS } from '../../src/lib/presets'
+import { LIMITS } from '../../src/lib/rules'
 import { WEAVES } from '../../src/lib/weaves'
 
 /**
  * The shape the model must answer in. It is sent as a JSON schema through
- * Anthropic structured outputs, so the reply always parses. Ranges live in the
+ * Gemini structured output, so the reply always parses. Ranges live in the
  * descriptions rather than as min/max constraints; `validate.ts` enforces them.
  */
 
@@ -21,16 +22,20 @@ const DesignSchema = z.object({
   name: z.string().describe('A short name for the cloth, e.g. "Biella Flannel Glen".'),
   palette: z
     .array(SwatchSchema)
-    .describe('6 to 12 colour slots, keys A, B, C ... in order. Unused slots are allowed.'),
+    .describe(`${MIN_SLOTS} to ${MAX_SLOTS} colour slots, keys A, B, C ... in order. Unused slots are allowed.`),
   warpFormula: z.string().describe('Warp thread formula, centre to outer edge, e.g. "4A 24B 2C 24B".'),
   weftFormula: z.string().describe('Weft thread formula. Must equal warpFormula when linked is true.'),
   linked: z.boolean().describe('true = square check, the weft repeats the warp sequence.'),
   mode: z.enum(['mirror', 'repeat']),
   weave: z.enum(weaveIds),
-  threadSize: z.number().describe('Integer 1-14. On-screen pixels per thread.'),
+  threadSize: z
+    .number()
+    .describe(`Integer ${LIMITS.threadSize.min}-${LIMITS.threadSize.max}. On-screen pixels per thread.`),
   texture: z.number().describe('0-1. Yarn melange/slub: 0.1 fine worsted, 0.35 flannel, 0.7 tweed.'),
   relief: z.number().describe('0-1. Thread roundness shading. 0.4-0.6 is typical.'),
-  epi: z.number().describe('Integer 16-140. Ends per inch: 30 tweed, 60 tartan, 90+ fine suiting.'),
+  epi: z
+    .number()
+    .describe(`Integer ${LIMITS.epi.min}-${LIMITS.epi.max}. Ends per inch: 30 tweed, 60 tartan, 90+ fine suiting.`),
 })
 
 export const ProposalSchema = z.object({

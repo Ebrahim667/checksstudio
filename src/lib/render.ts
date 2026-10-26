@@ -1,22 +1,21 @@
-import type { Weave } from './weaves'
+import { weaveTable, type Weave } from './weaves'
+import { FALLBACK_HEX } from './presets'
+import { clamp, mod, tidyHex } from './rules'
 
 export type RGB = [number, number, number]
 
 export function hexToRgb(hex: string): RGB {
-  let h = hex.trim().replace('#', '')
-  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]
-  const n = parseInt(h, 16)
-  if (!Number.isFinite(n)) return [128, 128, 128]
+  const n = parseInt((tidyHex(hex) ?? FALLBACK_HEX).slice(1), 16)
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
 export function rgbToHex([r, g, b]: RGB): string {
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')
+  const f = (v: number) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')
   return `#${f(r)}${f(g)}${f(b)}`
 }
 
 /** Relative luminance, for deciding whether a label should be black or white. */
-export function luminance(hex: string): number {
+function luminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex)
   const f = (v: number) => {
     const s = v / 255
@@ -26,16 +25,46 @@ export function luminance(hex: string): number {
 }
 
 export function readableInk(hex: string): string {
-  return luminance(hex) > 0.45 ? '#14100c' : '#f6f1e7'
+  return luminance(hex) > 0.45 ? '#141416' : '#f7f7f5'
 }
 
-const mod = (n: number, m: number) => ((n % m) + m) % m
+/**
+ * How a thread is shaded. Shared with the GPU shader in glCloth.ts, so the
+ * two renderers always draw the same cloth.
+ */
+export const SHADING = {
+  /** Darkening towards a thread's edges, times relief. */
+  round: 0.5,
+  /** Highlight just off the thread's centre line, as a share of `round`. */
+  highlight: 0.35,
+  highlightOffset: 0.35,
+  highlightWidth: 3,
+  /** Pinch where a thread dips under its neighbour, times relief. */
+  pinch: 0.22,
+  /** Slow shade variation along each thread, times texture. */
+  slub: 0.22,
+  /** Per-pixel melange noise in 0..255 colour units, times texture. */
+  noise: 46,
+  /** The weft sits very slightly behind the warp. */
+  weftDepth: 0.985,
+  /** Seeds that give warp and weft threads different slub. */
+  warpSeed: 7717,
+  weftSeed: 9973,
+}
 
 /** Cheap deterministic 2D value noise in 0..1 — the yarn's melange and slub. */
 function hash2(x: number, y: number): number {
   let n = (x * 374761393 + y * 668265263) | 0
   n = (n ^ (n >> 13)) * 1274126177
   return ((n ^ (n >> 16)) >>> 0) / 4294967295
+}
+
+/**
+ * The first thread index to draw so that `axis` lands in the middle of a
+ * view `pixels` wide. Keeps the pivot centred on the loom and in swatches.
+ */
+export function centredOffset(axis: number, pixels: number, cell: number): number {
+  return Math.round(axis) - Math.floor(pixels / (2 * cell))
 }
 
 export interface ClothParams {
@@ -55,6 +84,25 @@ export interface ClothParams {
 }
 
 /**
+ * For each pixel along one axis: which thread of the sett it shows, where
+ * that thread sits in the weave repeat, and how far across the thread (0..1)
+ * the pixel is. Columns and rows are built the same way.
+ */
+function axisLookup(pixels: number, offset: number, cell: number, settLength: number, rep: number) {
+  const thread = new Int32Array(pixels)
+  const weaveAt = new Int32Array(pixels)
+  const across = new Float32Array(pixels)
+  for (let p = 0; p < pixels; p++) {
+    const t = Math.floor(p / cell)
+    const g = offset + t
+    thread[p] = mod(g, settLength)
+    weaveAt[p] = mod(g, rep)
+    across[p] = cell <= 1 ? 0.5 : (p - t * cell) / (cell - 1)
+  }
+  return { thread, weaveAt, across }
+}
+
+/**
  * Paints woven cloth into an ImageData.
  *
  * Every pixel asks the weave whether the warp is on top at that thread
@@ -70,57 +118,44 @@ export function drawCloth(w: number, h: number, p: ClothParams): ImageData {
   if (warp.length === 0 || weft.length === 0) return img
 
   const rep = Math.max(1, weave.repeat)
-  // Pre-bake the interlacement into a flat lookup table: one boolean per
-  // crossing inside the weave's repeat. Far cheaper than calling up() per pixel.
-  const table = new Uint8Array(rep * rep)
-  for (let j = 0; j < rep; j++)
-    for (let i = 0; i < rep; i++) table[j * rep + i] = weave.up(i, j) ? 1 : 0
+  // The interlacement as a lookup table: far cheaper than calling up() per pixel.
+  const table = weaveTable(weave)
+  const { thread: colIdx, weaveAt: colWeave, across: colU } = axisLookup(w, p.offsetI, cell, warp.length, rep)
+  const { thread: rowIdx, weaveAt: rowWeave, across: rowV } = axisLookup(h, p.offsetJ, cell, weft.length, rep)
 
-  // Per-column and per-row constants.
-  const colIdx = new Int32Array(w)
-  const colWeave = new Int32Array(w)
-  const colU = new Float32Array(w)
+  // Shading curves. A thread is rounded across its width and pinched along its
+  // length where it dips under the crossing thread. Warp runs vertically and
+  // weft horizontally, so each curve is sampled once per column and per row.
+  const shadeAmt = relief * SHADING.round
+  const pinchAmt = relief * SHADING.pinch
+  const roundShade = (d: number) =>
+    1 -
+    shadeAmt * d * d +
+    shadeAmt * SHADING.highlight * Math.max(0, 1 - Math.abs(d + SHADING.highlightOffset) * SHADING.highlightWidth)
+  const pinchShade = (d: number) => 1 - pinchAmt * Math.pow(Math.abs(d), 4)
+  const warpRound = new Float32Array(w)
+  const weftPinch = new Float32Array(w)
   for (let x = 0; x < w; x++) {
-    const t = Math.floor(x / cell)
-    const gi = p.offsetI + t
-    colIdx[x] = mod(gi, warp.length)
-    colWeave[x] = mod(gi, rep)
-    colU[x] = cell <= 1 ? 0.5 : (x - t * cell) / (cell - 1)
-  }
-  const rowIdx = new Int32Array(h)
-  const rowWeave = new Int32Array(h)
-  const rowV = new Float32Array(h)
-  for (let y = 0; y < h; y++) {
-    const t = Math.floor(y / cell)
-    const gj = p.offsetJ + t
-    rowIdx[y] = mod(gj, weft.length)
-    rowWeave[y] = mod(gj, rep)
-    rowV[y] = cell <= 1 ? 0.5 : (y - t * cell) / (cell - 1)
-  }
-
-  // Shading curves, sampled once per pixel offset inside a thread.
-  const round = new Float32Array(cell > 1 ? w : 1)
-  const pinch = new Float32Array(cell > 1 ? h : 1)
-  const shadeAmt = relief * 0.5
-  const pinchAmt = relief * 0.22
-  // birghtness and rounded shape for the pixels of the same thread 
-  for (let x = 0; x < round.length; x++) {
     const d = colU[x] * 2 - 1
-    round[x] = 1 - shadeAmt * d * d + shadeAmt * 0.35 * Math.max(0, 1 - Math.abs(d + 0.35) * 3)
+    warpRound[x] = roundShade(d)
+    weftPinch[x] = pinchShade(d)
   }
-  // the thread of the y direction 
-  for (let y = 0; y < pinch.length; y++) {
+  const warpPinch = new Float32Array(h)
+  const weftRound = new Float32Array(h)
+  for (let y = 0; y < h; y++) {
     const d = rowV[y] * 2 - 1
-    pinch[y] = 1 - pinchAmt * Math.pow(Math.abs(d), 4)
+    warpPinch[y] = pinchShade(d)
+    weftRound[y] = roundShade(d)
   }
+  const shaped = cell > 1
 
   // Slub: a slow thickness/shade variation along each individual thread.
   const warpSlub = new Float32Array(warp.length)
-  for (let i = 0; i < warp.length; i++) warpSlub[i] = (hash2(i, 7717) - 0.5) * texture * 0.22
+  for (let i = 0; i < warp.length; i++) warpSlub[i] = (hash2(i, SHADING.warpSeed) - 0.5) * texture * SHADING.slub
   const weftSlub = new Float32Array(weft.length)
-  for (let j = 0; j < weft.length; j++) weftSlub[j] = (hash2(9973, j) - 0.5) * texture * 0.22
+  for (let j = 0; j < weft.length; j++) weftSlub[j] = (hash2(SHADING.weftSeed, j) - 0.5) * texture * SHADING.slub
 
-  const noiseAmt = texture * 46
+  const noiseAmt = texture * SHADING.noise
   let o = 0
   for (let y = 0; y < h; y++) {
     const rw = rowWeave[y] * rep
@@ -134,20 +169,10 @@ export function drawCloth(w: number, h: number, p: ClothParams): ImageData {
         const wi = colIdx[x]
         const c = warp[wi]
         r = c[0]; g = c[1]; b = c[2]
-        // Warp runs vertically: round it across x, pinch it along y.
-        shade = (cell > 1 ? round[x] * pinch[y] : 1) * (1 + warpSlub[wi])
+        shade = (shaped ? warpRound[x] * warpPinch[y] : 1) * (1 + warpSlub[wi])
       } else {
         r = weftCol[0]; g = weftCol[1]; b = weftCol[2]
-        // Weft runs horizontally: swap the axes, and sit it very slightly back.
-        const d = rowV[y] * 2 - 1
-        const dx = colU[x] * 2 - 1
-        shade =
-          (cell > 1
-            ? (1 - shadeAmt * d * d + shadeAmt * 0.35 * Math.max(0, 1 - Math.abs(d + 0.35) * 3)) *
-              (1 - pinchAmt * Math.pow(Math.abs(dx), 4))
-            : 1) *
-          (1 + vSlubWeft) *
-          0.985
+        shade = (shaped ? weftRound[y] * weftPinch[x] : 1) * (1 + vSlubWeft) * SHADING.weftDepth
       }
       const n = noiseAmt > 0 ? (hash2(x + 1, y + 1) - 0.5) * noiseAmt : 0
       data[o] = r * shade + n
@@ -162,7 +187,7 @@ export function drawCloth(w: number, h: number, p: ClothParams): ImageData {
 
 /** Greatest common divisor / least common multiple, for seamless tile sizing. */
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
-export const lcm = (a: number, b: number): number => (a / gcd(a, b)) * b
+const lcm = (a: number, b: number): number => (a / gcd(a, b)) * b
 
 /**
  * Size of the smallest tile that repeats perfectly — the colour sett has to

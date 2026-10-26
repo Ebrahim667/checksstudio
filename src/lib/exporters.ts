@@ -1,6 +1,7 @@
 import type { Design } from '../types'
-import { compile } from './compile'
-import { drawCloth, seamlessTileSize } from './render'
+import { compile, type Compiled } from './compile'
+import { centredOffset, drawCloth, seamlessTileSize } from './render'
+import { clamp } from './rules'
 
 function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas')
@@ -9,6 +10,24 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   const ctx = c.getContext('2d')!
   ctx.imageSmoothingEnabled = false
   return [c, ctx]
+}
+
+/** Weaves the design onto the whole canvas, starting at thread (offsetI, offsetJ). */
+function paint(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, c: Compiled, design: Design, cell: number, offsetI: number, offsetJ: number) {
+  ctx.putImageData(
+    drawCloth(canvas.width, canvas.height, {
+      warp: c.warp,
+      weft: c.weft,
+      weave: c.weave,
+      cell,
+      offsetI,
+      offsetJ,
+      texture: design.texture,
+      relief: design.relief,
+    }),
+    0,
+    0,
+  )
 }
 
 /**
@@ -22,21 +41,7 @@ export function renderTile(design: Design, cell = design.threadSize): HTMLCanvas
   const tw = seamlessTileSize(c.warp.length, rep)
   const th = seamlessTileSize(c.weft.length, rep)
   const [canvas, ctx] = canvasOf(Math.max(1, tw * cell), Math.max(1, th * cell))
-  if (!c.ok) return canvas
-  ctx.putImageData(
-    drawCloth(canvas.width, canvas.height, {
-      warp: c.warp,
-      weft: c.weft,
-      weave: c.weave,
-      cell,
-      offsetI: 0,
-      offsetJ: 0,
-      texture: design.texture,
-      relief: design.relief,
-    }),
-    0,
-    0,
-  )
+  if (c.ok) paint(canvas, ctx, c, design, cell, 0, 0)
   return canvas
 }
 
@@ -44,28 +49,13 @@ export function renderTile(design: Design, cell = design.threadSize): HTMLCanvas
 export function renderSwatch(design: Design, size = 512, cell = design.threadSize): HTMLCanvasElement {
   const c = compile(design)
   const [canvas, ctx] = canvasOf(size, size)
-  if (!c.ok) return canvas
-  const half = Math.floor(size / (2 * cell))
-  ctx.putImageData(
-    drawCloth(size, size, {
-      warp: c.warp,
-      weft: c.weft,
-      weave: c.weave,
-      cell,
-      offsetI: Math.round(c.warpAxis) - half,
-      offsetJ: Math.round(c.weftAxis) - half,
-      texture: design.texture,
-      relief: design.relief,
-    }),
-    0,
-    0,
-  )
+  if (c.ok) paint(canvas, ctx, c, design, cell, centredOffset(c.warpAxis, size, cell), centredOffset(c.weftAxis, size, cell))
   return canvas
 }
 
 export function thumbnail(design: Design, size = 132): string {
   try {
-    return renderSwatch(design, size, Math.max(1, Math.min(3, design.threadSize))).toDataURL('image/png')
+    return renderSwatch(design, size, clamp(design.threadSize, 1, 3)).toDataURL('image/png')
   } catch {
     return ''
   }
@@ -87,7 +77,7 @@ export function slug(name: string): string {
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'cheak'
+      .replace(/^-|-$/g, '') || 'cheaks'
   )
 }
 
@@ -98,12 +88,12 @@ export function downloadCanvas(canvas: HTMLCanvasElement, filename: string) {
 export function downloadJson(design: Design) {
   saveBlob(
     new Blob([JSON.stringify(design, null, 2)], { type: 'application/json' }),
-    `${slug(design.name)}.cheak.json`,
+    `${slug(design.name)}.cheaks.json`,
   )
 }
 
 /** A printable thread count, the way a sett is written down on paper. */
-export function threadCountText(design: Design): string {
+function threadCountText(design: Design): string {
   const c = compile(design)
   const line = (runs: typeof c.warpRuns) => runs.map((r) => `${r.key}${r.count}`).join(' ')
   const names = design.palette.map((s) => `  ${s.key} = ${s.name} (${s.hex})`).join('\n')

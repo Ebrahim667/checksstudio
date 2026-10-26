@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { AiEvent, AiHealth, AiRequest } from '../src/ai/contract'
-import { AI_PROMPT_LIMIT } from '../src/ai/contract'
+import { AI_KEY_NAME, AI_PROMPT_LIMIT } from '../src/ai/contract'
+import { asDesign } from '../src/lib/rules'
 import { MODEL, runDesignAgent } from './agent/graph'
 
 /**
@@ -12,7 +13,7 @@ import { MODEL, runDesignAgent } from './agent/graph'
  */
 
 const PORT = Number(process.env.PORT ?? 8787)
-const configured = !!process.env.ANTHROPIC_API_KEY
+const configured = !!process.env[AI_KEY_NAME]
 
 const app = express()
 app.use(express.json({ limit: '256kb' }))
@@ -26,30 +27,33 @@ function readRequest(body: unknown): AiRequest | string {
   const b = body as Partial<AiRequest> | undefined
   if (!b || typeof b.prompt !== 'string' || !b.prompt.trim()) return 'Write a prompt first.'
   if (b.prompt.length > AI_PROMPT_LIMIT) return `Keep the prompt under ${AI_PROMPT_LIMIT} characters.`
-  if (!b.design || !Array.isArray(b.design.palette) || typeof b.design.warpFormula !== 'string') {
-    return 'The current design is missing from the request.'
-  }
+  const design = asDesign(b.design)
+  if (!design) return 'The current design is missing from the request.'
   const scope = b.scope === 'colors' || b.scope === 'pattern' ? b.scope : 'all'
   const history = Array.isArray(b.history)
     ? b.history.filter(
         (t) => (t?.role === 'user' || t?.role === 'assistant') && typeof t.text === 'string',
       )
     : []
-  return { prompt: b.prompt.trim(), design: b.design, scope, history }
+  return { prompt: b.prompt.trim(), design, scope, history }
 }
 
 /** Turns an API failure into something a designer can act on. */
 function friendly(err: unknown): string {
   const status = (err as { status?: number })?.status
-  if (status === 401 || status === 403) return 'The AI provider rejected the API key. Check ANTHROPIC_API_KEY.'
-  if (status === 429) return 'The AI provider is rate-limiting requests. Wait a moment and try again.'
-  if (status === 529 || (status !== undefined && status >= 500)) return 'The AI provider is busy. Try again shortly.'
+  const text = err instanceof Error ? err.message : String(err)
+  // Gemini answers a bad key with 400 "API key not valid", not 401.
+  if (status === 401 || status === 403 || /api key not valid/i.test(text)) {
+    return `Gemini rejected the API key. Check ${AI_KEY_NAME} in .env.`
+  }
+  if (status === 429) return 'Gemini is rate-limiting requests (or the free quota is used up). Wait a moment and try again.'
+  if (status !== undefined && status >= 500) return 'Gemini is busy. Try again shortly.'
   return 'The assistant hit a problem: ' + (err instanceof Error ? err.message : String(err))
 }
 
 app.post('/api/design', async (req: Request, res: Response) => {
   if (!configured) {
-    res.status(503).json({ message: 'The AI server has no ANTHROPIC_API_KEY. Add it to .env and restart.' })
+    res.status(503).json({ message: `The AI server has no ${AI_KEY_NAME}. Add it to .env and restart.` })
     return
   }
   const parsed = readRequest(req.body)
@@ -88,5 +92,5 @@ if (existsSync(dist)) app.use(express.static(dist))
 
 app.listen(PORT, () => {
   console.log(`[ai] Cheaks AI server on http://localhost:${PORT} · model ${MODEL}`)
-  if (!configured) console.warn('[ai] ANTHROPIC_API_KEY is not set — the assistant is disabled.')
+  if (!configured) console.warn(`[ai] ${AI_KEY_NAME} is not set — the assistant is disabled.`)
 })

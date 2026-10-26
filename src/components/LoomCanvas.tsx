@@ -1,25 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Design } from '../types'
+import type { Design, DesignChange, Theme } from '../types'
 import type { Compiled } from '../lib/compile'
-import { drawCloth } from '../lib/render'
+import { centredOffset, drawCloth } from '../lib/render'
 import { createGlCloth, type GlCloth } from '../lib/glCloth'
-
-type Patch = Partial<Design> | ((d: Design) => Partial<Design>)
+import { clampTo, LIMITS, mod } from '../lib/rules'
 
 interface Props {
   design: Design
   compiled: Compiled
   guides: boolean
-  onChange: (patch: Patch, tag?: string) => void
+  /** Only read to repaint the empty loom in the stage colour. */
+  theme: Theme
+  onChange: DesignChange
 }
-
-const mod = (n: number, m: number) => ((n % m) + m) % m
 
 /**
  * The loom: an endless piece of the cloth, centred on the design's pivot.
  * Drag to travel across it, scroll to change how big the threads are drawn.
  */
-export default function LoomCanvas({ design, compiled, guides, onChange }: Props) {
+export default function LoomCanvas({ design, compiled, guides, theme, onChange }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const clothRef = useRef<HTMLCanvasElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -73,14 +72,14 @@ export default function LoomCanvas({ design, compiled, guides, onChange }: Props
     const gl = glRef.current
     if (!compiled.ok) {
       // The overlay is opaque here, so whatever the cloth canvas holds is hidden.
-      ctx.fillStyle = '#171310'
+      ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('--stage').trim() || '#888888'
       ctx.fillRect(0, 0, w, h)
       return
     }
 
     const cell = Math.max(1, Math.round(design.threadSize * dpr))
-    const offsetI = Math.round(compiled.warpAxis) - Math.floor(w / (2 * cell)) + pan.i
-    const offsetJ = Math.round(compiled.weftAxis) - Math.floor(h / (2 * cell)) + pan.j
+    const offsetI = centredOffset(compiled.warpAxis, w, cell) + pan.i
+    const offsetJ = centredOffset(compiled.weftAxis, h, cell) + pan.j
     const look = { cell, offsetI, offsetJ, texture: design.texture, relief: design.relief }
 
     if (gl) {
@@ -132,7 +131,7 @@ export default function LoomCanvas({ design, compiled, guides, onChange }: Props
     // The pivot — the centre every repeat of the sett grows out from.
     if (design.mode === 'mirror') {
       ctx.setLineDash([])
-      ctx.strokeStyle = 'rgba(255,206,110,0.9)'
+      ctx.strokeStyle = 'rgba(232,72,44,0.95)'
       ctx.lineWidth = Math.max(1.5, dpr * 1.5)
       const ax = Math.round(compiled.warpAxis)
       const ay = Math.round(compiled.weftAxis)
@@ -155,7 +154,7 @@ export default function LoomCanvas({ design, compiled, guides, onChange }: Props
       }
     }
     ctx.restore()
-  }, [compiled, design.threadSize, design.texture, design.relief, design.mode, guides, pan, size])
+  }, [compiled, design.threadSize, design.texture, design.relief, design.mode, guides, theme, pan, size])
 
   useEffect(() => {
     cancelAnimationFrame(frame.current)
@@ -183,16 +182,10 @@ export default function LoomCanvas({ design, compiled, guides, onChange }: Props
     ;(e.target as HTMLCanvasElement).releasePointerCapture?.(e.pointerId)
   }
 
-  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const dir = e.deltaY > 0 ? -1 : 1
-    onChange(
-      (d) => ({ threadSize: Math.max(1, Math.min(14, d.threadSize + dir)) }),
-      'zoom',
-    )
-  }
-
   const zoom = (dir: number) =>
-    onChange((d) => ({ threadSize: Math.max(1, Math.min(14, d.threadSize + dir)) }), 'zoom')
+    onChange((d) => ({ threadSize: clampTo(d.threadSize + dir, LIMITS.threadSize) }), 'zoom')
+
+  const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => zoom(e.deltaY > 0 ? -1 : 1)
 
   return (
     <div className="loom" ref={wrapRef}>

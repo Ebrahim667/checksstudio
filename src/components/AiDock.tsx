@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Design } from '../types'
 import type { AiDesign, AiHealth, AiScope, AiStep } from '../ai/contract'
-import { AI_HISTORY_LIMIT, AI_PROMPT_LIMIT } from '../ai/contract'
+import { AI_HISTORY_LIMIT, AI_KEY_NAME, AI_PROMPT_LIMIT } from '../ai/contract'
 import { fetchHealth, streamDesign } from '../ai/client'
 
 interface Turn {
@@ -66,9 +66,20 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
     },
   }))
 
+  // Ask again every few seconds while the assistant is unavailable, so starting
+  // the server or adding the API key wakes it up without a page reload.
+  const ready = health?.configured === true
   useEffect(() => {
-    fetchHealth().then(setHealth)
-  }, [])
+    if (ready) return
+    let alive = true
+    const check = () => fetchHealth().then((h) => alive && setHealth(h))
+    check()
+    const timer = window.setInterval(check, 5000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [ready])
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
@@ -164,7 +175,7 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
                 {offline ? (
                   <>The AI server isn't running. Start everything with <code>pnpm dev</code>.</>
                 ) : (
-                  <>The AI server has no API key. Put <code>ANTHROPIC_API_KEY</code> in <code>.env</code> and restart it.</>
+                  <>The AI server has no API key. Put <code>{AI_KEY_NAME}</code> in <code>.env</code> and restart it.</>
                 )}
               </p>
             )}

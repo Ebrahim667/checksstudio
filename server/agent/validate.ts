@@ -1,7 +1,8 @@
 import type { Design } from '../../src/types'
 import type { AiDesign, AiScope } from '../../src/ai/contract'
-import { buildSett, parseFormula } from '../../src/lib/formula'
+import { parseFormula, settWidth } from '../../src/lib/formula'
 import { MAX_SLOTS, MIN_SLOTS, SLOT_KEYS } from '../../src/lib/presets'
+import { clampTo, LIMITS, tidyHex, type Range } from '../../src/lib/rules'
 import { WEAVE_MAP } from '../../src/lib/weaves'
 import type { ProposedDesign } from './schema'
 
@@ -51,15 +52,6 @@ export interface CheckResult {
   notes: string[]
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-
-function tidyHex(raw: string): string | null {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(raw.trim())
-  if (!m) return null
-  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
-  return '#' + h.toLowerCase()
-}
-
 /** Checks a design against the same rules the app uses to draw it. */
 export function checkDesign(input: AiDesign): CheckResult {
   const issues: string[] = []
@@ -96,7 +88,7 @@ export function checkDesign(input: AiDesign): CheckResult {
       issues.push(`The ${side} formula is empty.`)
       continue
     }
-    const width = buildSett(parsed.runs, design.mode).threads.length
+    const width = settWidth(parsed.runs, design.mode)
     if (width < MIN_SETT || width > MAX_SETT) {
       issues.push(
         `The ${side} repeat is ${width} threads; keep it between ${MIN_SETT} and ${MAX_SETT}.`,
@@ -108,18 +100,18 @@ export function checkDesign(input: AiDesign): CheckResult {
   if (!WEAVE_MAP[design.weave]) issues.push(`"${design.weave}" is not a known weave id.`)
 
   // Cloth numbers: clamp quietly, these are never worth a round trip.
-  const fix = (field: 'threadSize' | 'texture' | 'relief' | 'epi', lo: number, hi: number, round: boolean) => {
+  const fix = (field: 'threadSize' | 'texture' | 'relief' | 'epi', range: Range, round: boolean) => {
     const raw = Number(design[field])
-    const safe = Number.isFinite(raw) ? raw : lo
-    const v = clamp(round ? Math.round(safe) : safe, lo, hi)
+    const safe = Number.isFinite(raw) ? raw : range.min
+    const v = clampTo(round ? Math.round(safe) : safe, range)
     if (v !== raw) notes.push(`${field} adjusted to ${round ? v : v.toFixed(2)}.`)
     design[field] = v
   }
-  fix('threadSize', 1, 14, true)
-  fix('texture', 0, 1, false)
-  fix('relief', 0, 1, false)
-  fix('epi', 16, 140, true)
+  fix('threadSize', LIMITS.threadSize, true)
+  fix('texture', LIMITS.texture, false)
+  fix('relief', LIMITS.relief, false)
+  fix('epi', LIMITS.epi, true)
 
-  if (!design.name.trim()) design.name = 'Untitled cheak'
+  if (!design.name.trim()) design.name = 'Untitled Cheaks design'
   return { design, issues, notes }
 }

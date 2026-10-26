@@ -21,11 +21,11 @@ small local server so your API key never reaches the browser.
 
 ```bash
 pnpm install
-cp .env.example .env   # then put your ANTHROPIC_API_KEY in it
+cp .env.example .env   # then put your GEMINI_API_KEY in it
 pnpm dev               # app on http://localhost:5173, AI server on :8787
 pnpm build             # static site in dist/
 pnpm start             # AI server that also serves dist/ (production)
-pnpm test              # AI agent tests (no API key needed)
+pnpm test              # all tests (no API key needed)
 ```
 
 Requires Node 20.12+. Without an API key the app works as before and the assistant says it is unavailable.
@@ -33,7 +33,7 @@ Press <kbd>/</kbd> to jump to the assistant.
 
 ## Tech
 
-React 18 · TypeScript · Vite · Express · LangGraph.js + LangChain (Claude)
+React 18 · TypeScript · Vite · Express · LangGraph.js + LangChain (Gemini)
 
 ## AI assistant
 
@@ -44,7 +44,7 @@ browser (AiDock)  ──POST /api/design──▶  server/index.ts  ──▶  L
                                                                          └─ repair ┘
 ```
 
-- `compose` sends the current design, the conversation and the request to Claude, which answers with a
+- `compose` sends the current design, the conversation and the request to Gemini, which answers with a
   complete design as structured output (`server/agent/schema.ts`).
 - `check` runs that design through the app's own formula parser and palette rules
   (`server/agent/validate.ts`). If it would not render — unknown colour letter, bad hex, empty formula — the
@@ -54,4 +54,5 @@ browser (AiDock)  ──POST /api/design──▶  server/index.ts  ──▶  L
   style guide for Italian, tartan, glen, houndstooth, madras, tweed and other check families.
 - An AI result is applied as one undo step. Earlier results in the conversation can be restored.
 
-Settings in `.env`: `LLM_MODEL` (default `claude-opus-5-5`), `LLM_EFFORT` (default `medium`), `PORT`.
+Settings in `.env`: `GEMINI_API_KEY` (required, from https://aistudio.google.com/apikey), `LLM_MODEL`
+(default `gemini-3.8-flash`), `PORT`.

@@ -12,5 +12,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": [".", "../src/ai/contract.ts", "../src/types.ts", "../src/lib/formula.ts", "../src/lib/presets.ts", "../src/lib/weaves.ts"]
+  "include": [".", "../src/ai/contract.ts", "../src/types.ts", "../src/lib/formula.ts", "../src/lib/presets.ts", "../src/lib/weaves.ts", "../src/lib/rules.ts"]
 }
