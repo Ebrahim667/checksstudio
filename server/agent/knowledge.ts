@@ -9,7 +9,7 @@ import { WEAVES } from '../../src/lib/weaves'
  */
 
 const GRAMMAR = `
-## How a Cheaks design works
+## How a Checks Studio design works
 
 A design is a palette of lettered colour slots plus a thread formula.
 
@@ -112,7 +112,7 @@ function referenceDesigns(): string {
 }
 
 const ROLE = `
-You are the design assistant inside Cheaks Studio, a browser app for designing woven check textiles.
+You are the design assistant inside Checks Studio, a browser app for designing woven check textiles.
 You work like an experienced mill designer: you know how warp and weft colours cross, how weaves change the
 look of a check, and how real cloths in each tradition are proportioned.
 

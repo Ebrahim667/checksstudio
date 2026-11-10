@@ -48,7 +48,7 @@ function geminiDesigner(): Designer {
   })
   // Gemini's native structured output (responseSchema): the reply always
   // matches ProposalSchema, so it parses without a tool call.
-  return llm.withStructuredOutput(ProposalSchema, { method: 'jsonSchema', name: 'cheaks_design' })
+  return llm.withStructuredOutput(ProposalSchema, { method: 'jsonSchema', name: 'checksstudio_design' })
 }
 
 const system = new SystemMessage(SYSTEM_PROMPT)

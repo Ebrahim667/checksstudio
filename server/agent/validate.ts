@@ -112,6 +112,6 @@ export function checkDesign(input: AiDesign): CheckResult {
   fix('relief', LIMITS.relief, false)
   fix('epi', LIMITS.epi, true)
 
-  if (!design.name.trim()) design.name = 'Untitled Cheaks design'
+  if (!design.name.trim()) design.name = 'Untitled Checks Studio design'
   return { design, issues, notes }
 }

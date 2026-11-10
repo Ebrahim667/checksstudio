@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Design, DesignChange, Swatch, Theme } from '../types'
 import type { Compiled } from '../lib/compile'
 
@@ -21,6 +21,8 @@ interface Props {
   onOpenHelp: () => void
   theme: Theme
   onToggleTheme: () => void
+  /** Optional extra controls at the far right (the account menu). */
+  accountSlot?: ReactNode
 }
 
 export default function TopBar(p: Props) {
@@ -46,7 +48,7 @@ export default function TopBar(p: Props) {
     { label: 'Large swatch (PNG)', hint: '1600px square, centred on the pivot', run: p.onExportSwatch },
     { label: 'Thread count (TXT)', hint: 'The written sett, for the mill', run: p.onExportCount },
     { label: 'Design file (JSON)', hint: 'Back up or hand to someone else', run: p.onExportJson },
-    { label: 'Import design file…', hint: 'Open a .cheaks.json', run: () => fileRef.current?.click() },
+    { label: 'Import design file…', hint: 'Open a .checks.json', run: () => fileRef.current?.click() },
   ]
 
   return (
@@ -58,7 +60,7 @@ export default function TopBar(p: Props) {
             <i />
           </span>
           <span className="brand-text">
-            <strong>Cheaks</strong>
+            <strong>Checks</strong>
             <small>studio</small>
           </span>
         </div>
@@ -133,6 +135,7 @@ export default function TopBar(p: Props) {
           <button className="icon-btn" onClick={p.onOpenHelp} title="How the formula works (?)">
             ?
           </button>
+          {p.accountSlot}
         </div>
       </div>
 

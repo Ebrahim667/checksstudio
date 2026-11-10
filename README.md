@@ -1,12 +1,14 @@
 
-# Cheaks Studio
+# Checks Studio
 
 A browser app for designing **check textiles** (tartans, ginghams, glen checks, tweeds). Write a
 thread formula like `2E 3F 12A 4B`, pick colours and a weave, and the app renders the cloth the way
 a loom would weave it.
 
-The designer runs fully in the browser — no sign-up, no database. The optional AI assistant runs on a
-small local server so your API key never reaches the browser.
+A public landing page at `/`, sign-up and sign-in at `/register` and `/login`, and the designer at `/app`
+for signed-in users. Accounts run on Convex (or a browser-only dev backend until Convex is connected) — see
+[docs/ACCOUNTS.md](docs/ACCOUNTS.md). The optional AI assistant runs on a small local server so your API key
+never reaches the browser.
 
 ## Features
 
@@ -33,7 +35,7 @@ Press <kbd>/</kbd> to jump to the assistant.
 
 ## Tech
 
-React 18 · TypeScript · Vite · Express · LangGraph.js + LangChain (Gemini)
+React 18 · TypeScript · Vite · React Router · Convex + Convex Auth · Express · LangGraph.js + LangChain (Gemini)
 
 ## AI assistant
 

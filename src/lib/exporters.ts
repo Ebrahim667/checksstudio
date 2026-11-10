@@ -77,7 +77,7 @@ export function slug(name: string): string {
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'cheaks'
+      .replace(/^-|-$/g, '') || 'checksstudio'
   )
 }
 
@@ -88,7 +88,7 @@ export function downloadCanvas(canvas: HTMLCanvasElement, filename: string) {
 export function downloadJson(design: Design) {
   saveBlob(
     new Blob([JSON.stringify(design, null, 2)], { type: 'application/json' }),
-    `${slug(design.name)}.cheaks.json`,
+    `${slug(design.name)}.checks.json`,
   )
 }
 

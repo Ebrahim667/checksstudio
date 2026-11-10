@@ -6,7 +6,7 @@ interface Props {
 
 export default function HelpSheet({ onClose }: Props) {
   return (
-    <Modal label="How it works" head={<h2>Writing a Cheaks design</h2>} onClose={onClose}>
+    <Modal label="How it works" head={<h2>Writing a Checks Studio design</h2>} onClose={onClose}>
       <div className="help-body">
         <section>
           <h3>The formula</h3>

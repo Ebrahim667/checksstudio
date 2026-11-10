@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Design, DesignPatch, Theme } from './types'
 import { compile } from './lib/compile'
 import { defaultDesign, designFromPreset, DESIGN_PRESETS, makeId } from './lib/presets'
@@ -39,7 +39,12 @@ const HISTORY_LIMIT = 80
 /** index.html picks the theme (saved choice, else the system's) before the first paint. */
 const initialTheme = (): Theme => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
 
-export default function App() {
+interface AppProps {
+  /** Rendered at the end of the top bar — the account menu when signed in. */
+  accountSlot?: ReactNode
+}
+
+export default function App({ accountSlot }: AppProps = {}) {
   // A design arriving on a share link wins over whatever was left on this device.
   const [sharedDesign] = useState(takeDesignFromUrl)
   const [design, setDesignRaw] = useState<Design>(
@@ -48,6 +53,8 @@ export default function App() {
   const past = useRef<Design[]>([])
   const future = useRef<Design[]>([])
   const lastTag = useRef<{ tag: string; at: number } | null>(null)
+
+  // not used for now but maybe this bumpHistory will be used later in the future
   const [, bumpHistory] = useState(0)
 
   const [gallery, setGallery] = useState<SavedDesign[]>([])
@@ -191,7 +198,7 @@ export default function App() {
           /* not JSON */
         }
         if (d) load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
-        else say('That file is not a Cheaks design')
+        else say('That file is not a Checks Studio design')
       }
       reader.readAsText(file)
     },
@@ -246,6 +253,7 @@ export default function App() {
         onOpenHelp={() => setShowHelp(true)}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        accountSlot={accountSlot}
       />
 
       <div className="workspace">

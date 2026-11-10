@@ -88,9 +88,16 @@ app.post('/api/design', async (req: Request, res: Response) => {
 })
 
 const dist = resolve(dirname(fileURLToPath(import.meta.url)), '../dist')
-if (existsSync(dist)) app.use(express.static(dist))
+if (existsSync(dist)) {
+  app.use(express.static(dist))
+  // Client-side routes (/login, /register, /app, …) all load the single-page app.
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
+    res.sendFile(resolve(dist, 'index.html'))
+  })
+}
 
 app.listen(PORT, () => {
-  console.log(`[ai] Cheaks AI server on http://localhost:${PORT} · model ${MODEL}`)
+  console.log(`[ai] Checks Studio AI server on http://localhost:${PORT} · model ${MODEL}`)
   if (!configured) console.warn(`[ai] ${AI_KEY_NAME} is not set — the assistant is disabled.`)
 })

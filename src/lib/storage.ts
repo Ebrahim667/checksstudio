@@ -2,11 +2,28 @@ import type { Design, Theme } from '../types'
 import { makeId } from './presets'
 import { asDesign } from './rules'
 
-const GALLERY_KEY = 'cheaks.gallery.v2'
-const CURRENT_KEY = 'cheaks.current.v2'
-const SEEN_KEY = 'cheaks.seen.v2'
+const GALLERY_KEY = 'checksstudio.gallery.v2'
+const CURRENT_KEY = 'checksstudio.current.v2'
+const SEEN_KEY = 'checksstudio.seen.v2'
 /** Also read by the small script in index.html, which applies the theme before the app loads. */
-const THEME_KEY = 'cheaks.theme'
+const THEME_KEY = 'checksstudio.theme'
+
+/**
+ * The app was called "Cheaks" before. Carry anything saved under the old keys
+ * over to the new ones once, so nobody loses their gallery or settings.
+ */
+;(function migrateOldKeys() {
+  try {
+    for (const key of [GALLERY_KEY, CURRENT_KEY, SEEN_KEY, THEME_KEY]) {
+      const old = key.replace('checksstudio.', 'cheaks.')
+      const value = localStorage.getItem(old)
+      if (value !== null && localStorage.getItem(key) === null) localStorage.setItem(key, value)
+      if (value !== null) localStorage.removeItem(old)
+    }
+  } catch {
+    /* storage blocked — nothing to migrate */
+  }
+})()
 
 export interface SavedDesign extends Design {
   thumb?: string
