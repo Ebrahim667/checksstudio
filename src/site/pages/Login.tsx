@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { toAuthError } from '../../auth/types'
+import { track } from '../../analytics'
 import { emailError } from '../../auth/validation'
 import { ROUTES } from '../../config/routes'
 import { SITE } from '../../config/site'
@@ -30,6 +31,7 @@ export default function Login() {
     setBusy(true)
     try {
       await signIn({ email, password })
+      track('signed_in')
       // <RedirectIfAuthed> sends the user on as soon as the session is live.
     } catch (err) {
       setError(toAuthError(err).message)

@@ -6,12 +6,14 @@ import { RedirectIfAuthed } from './auth/guards'
 import { ROUTES } from './config/routes'
 import FullPageLoader from './site/components/FullPageLoader'
 import Landing from './site/pages/Landing'
+import AnalyticsIdentity from './analytics/AnalyticsIdentity'
 
 // Each page is its own chunk: visitors to the landing page don't download the studio.
 const Login = lazy(() => import('./site/pages/Login'))
 const Register = lazy(() => import('./site/pages/Register'))
 const Studio = lazy(() => import('./site/pages/Studio'))
 const NotFound = lazy(() => import('./site/pages/NotFound'))
+const Privacy = lazy(() => import('./site/pages/Privacy'))
 
 /**
  * The whole route map. To add a page: create it in src/site/pages, add its
@@ -24,6 +26,7 @@ export default function Root() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <AnalyticsIdentity />
         <Suspense fallback={<FullPageLoader />}>
           <Routes>
             <Route path={ROUTES.home} element={<Landing />} />
@@ -44,6 +47,7 @@ export default function Root() {
               }
             />
             <Route path={ROUTES.studio} element={<Studio />} />
+            <Route path={ROUTES.privacy} element={<Privacy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

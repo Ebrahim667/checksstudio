@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { toAuthError } from '../../auth/types'
+import { track } from '../../analytics'
 import { emailError, nameError, passwordError, passwordScore, PASSWORD_MIN, SCORE_LABEL } from '../../auth/validation'
 import { ROUTES } from '../../config/routes'
 import { SITE } from '../../config/site'
@@ -35,6 +36,7 @@ export default function Register() {
     setBusy(true)
     try {
       await signUp({ name, email, password })
+      track('signed_up')
       // <RedirectIfAuthed> sends the user on as soon as the session is live.
     } catch (err) {
       setError(toAuthError(err).message)
@@ -101,7 +103,15 @@ export default function Register() {
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
           <span className="check-box" aria-hidden="true" />
           <span>
-            I agree to the <a href="#terms">Terms</a> and <a href="#privacy">Privacy Policy</a>.
+            I agree to the{' '}
+            <Link to={ROUTES.privacy + '#terms'} target="_blank">
+              Terms
+            </Link>{' '}
+            and{' '}
+            <Link to={ROUTES.privacy} target="_blank">
+              Privacy Policy
+            </Link>
+            .
           </span>
         </label>
         <SubmitButton busy={busy}>{busy ? 'Creating your studio…' : 'Create account'}</SubmitButton>

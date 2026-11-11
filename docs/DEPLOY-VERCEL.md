@@ -29,6 +29,9 @@ The website is served as static files; the AI assistant runs as two Vercel funct
 4. **Deploy.** Open the `*.vercel.app` link and test: home page, sign up, save a design, the AI assistant.
 5. *Settings → General → Node.js Version*: **22.x**. *Settings → Functions*: keep **Fluid compute** on
    (lets an AI request run up to 5 minutes).
+6. *Settings → Functions → Function Region*: **Dublin, Ireland (dub1)**. The Convex database is in
+   `eu-west-1` (Ireland); running the AI function next to it makes the daily-limit check fast.
+   Vercel's default region is Washington, USA. Redeploy after changing it.
 
 `convex deploy` pushes the backend to production and builds the site against it; the AI functions get
 the production Convex URL baked in, so no `CONVEX_URL` setting is needed. Every push to `main` redeploys.

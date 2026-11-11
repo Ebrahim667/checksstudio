@@ -35,6 +35,7 @@ import AiDock, { type AiDockHandle } from './components/AiDock'
 import type { AiDesign } from './ai/contract'
 import type { DesignLibrary } from './library/types'
 import type { AiAccess } from './ai/access/types'
+import type { ReportActivity } from './activity'
 
 const HISTORY_LIMIT = 80
 
@@ -52,9 +53,16 @@ interface AppProps {
   galleryEmpty?: ReactNode
   /** Sign-in and daily allowance for the AI assistant. */
   aiAccess?: AiAccess
+  /** Told about exports, shares, opened designs and AI use (the site sends these to analytics). */
+  onActivity?: ReportActivity
 }
 
-export default function App({ accountSlot, library, onRequireAccount, galleryEmpty, aiAccess }: AppProps = {}) {
+export default function App({ accountSlot, library, onRequireAccount, galleryEmpty, aiAccess, onActivity }: AppProps = {}) {
+  // Through a ref, so reporting never changes the identity of the callbacks below.
+  const activityRef = useRef(onActivity)
+  activityRef.current = onActivity
+  const report = useCallback<ReportActivity>((a) => activityRef.current?.(a), [])
+
   // A design arriving on a share link wins over whatever was left on this device.
   const [sharedDesign] = useState(takeDesignFromUrl)
   const [design, setDesignRaw] = useState<Design>(
@@ -151,8 +159,9 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
     (d: AiDesign, message: string) => {
       update(d)
       say(message)
+      report({ type: 'ai_applied', design: d })
     },
-    [update, say],
+    [update, say, report],
   )
 
   useEffect(() => {
@@ -206,12 +215,14 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
     } catch {
       window.prompt('Copy your share link:', url)
     }
-  }, [design, say])
+    report({ type: 'share', design })
+  }, [design, say, report])
 
   const exportTile = useCallback(() => {
     downloadCanvas(renderTile(design), slug(design.name) + '-repeat.png')
     say('Seamless repeat exported')
-  }, [design, say])
+    report({ type: 'export', format: 'repeat_png', design })
+  }, [design, say, report])
 
   const exportSwatch = useCallback(() => {
     downloadCanvas(
@@ -219,7 +230,8 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
       slug(design.name) + '-swatch.png',
     )
     say('Swatch exported')
-  }, [design, say])
+    report({ type: 'export', format: 'swatch_png', design })
+  }, [design, say, report])
 
   const importJson = useCallback(
     (file: File) => {
@@ -231,12 +243,15 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
         } catch {
           /* not JSON */
         }
-        if (d) load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
+        if (d) {
+          load({ ...d, id: makeId(), updatedAt: Date.now() }, 'Design imported')
+          report({ type: 'open', source: 'import', design: d })
+        }
         else say('That file is not a Checks Studio design')
       }
       reader.readAsText(file)
     },
-    [load, say],
+    [load, say, report],
   )
 
   useEffect(() => {
@@ -280,8 +295,14 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
         onShare={share}
         onExportTile={exportTile}
         onExportSwatch={exportSwatch}
-        onExportJson={() => downloadJson(design)}
-        onExportCount={() => downloadThreadCount(design)}
+        onExportJson={() => {
+          downloadJson(design)
+          report({ type: 'export', format: 'json', design })
+        }}
+        onExportCount={() => {
+          downloadThreadCount(design)
+          report({ type: 'export', format: 'thread_count', design })
+        }}
         onImport={importJson}
         onOpenGallery={() => setShowGallery(true)}
         onOpenHelp={() => setShowHelp(true)}
@@ -302,7 +323,7 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
         <main className="stage">
           <div className="stage-body">
             <LoomCanvas design={design} compiled={compiled} guides={guides} theme={theme} onChange={update} />
-            <AiDock ref={aiRef} design={design} onApply={applyAi} access={aiAccess} />
+            <AiDock ref={aiRef} design={design} onApply={applyAi} access={aiAccess} onActivity={report} />
           </div>
           <div className="stage-foot">
             <button className="chip only-mobile" onClick={() => setMobilePanel('colors')}>
@@ -347,10 +368,13 @@ export default function App({ accountSlot, library, onRequireAccount, galleryEmp
           onClose={() => setShowGallery(false)}
           onOpen={(d) => {
             load({ ...d })
+            report({ type: 'open', source: 'gallery', design: d })
             setShowGallery(false)
           }}
           onOpenPreset={(p) => {
-            load(designFromPreset(p))
+            const d = designFromPreset(p)
+            load(d)
+            report({ type: 'open', source: 'preset', design: d })
             setShowGallery(false)
           }}
           onDelete={(id) => (library ? viaLibrary((lib) => lib.remove(id)) : setGallery(removeFromGallery(id)))}

@@ -12,6 +12,7 @@ import {
 } from '../ai/contract'
 import { fetchHealth, streamDesign } from '../ai/client'
 import type { AiAccess } from '../ai/access/types'
+import type { ReportActivity } from '../activity'
 
 interface Turn {
   id: number
@@ -28,6 +29,8 @@ interface Props {
   onApply: (d: AiDesign, message: string) => void
   /** Sign-in and daily allowance. Without it, the dock behaves as before (no limits shown). */
   access?: AiAccess
+  /** Told when a message is sent, the limit is hit, or the assistant fails (for analytics). */
+  onActivity?: ReportActivity
 }
 
 export interface AiDockHandle {
@@ -57,7 +60,7 @@ const STEP_TEXT: Record<AiStep, string> = {
 
 let nextId = 1
 
-const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply, access }, ref) {
+const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply, access, onActivity }, ref) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [scope, setScope] = useState<AiScope>('all')
@@ -112,6 +115,11 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
     return () => window.clearInterval(t)
   }, [exhausted])
   useEffect(() => setNow(Date.now()), [usage])
+  // A guest opened the assistant and met the sign-up card.
+  useEffect(() => {
+    if (open && locked) onActivity?.({ type: 'ai_locked' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
+  }, [open, locked])
 
   const push = (t: Omit<Turn, 'id'>) => {
     const id = nextId++
@@ -121,7 +129,9 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
 
   const send = async (text: string) => {
     const prompt = text.trim()
-    if (!prompt || busy || locked || exhausted) return
+    if (!prompt || busy) return
+    if (locked) return onActivity?.({ type: 'ai_locked' })
+    if (exhausted) return onActivity?.({ type: 'ai_limit' })
     setOpen(true)
     setInput('')
     const history = turns
@@ -129,6 +139,7 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
       .slice(-AI_HISTORY_LIMIT)
       .map(({ role, text }) => ({ role, text }))
     push({ role: 'user', text: prompt })
+    onActivity?.({ type: 'ai_sent', prompt, scope, turn: Math.floor(history.length / 2) + 1 })
 
     const abort = new AbortController()
     abortRef.current = abort
@@ -139,7 +150,10 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
       { prompt, design, scope, history },
       (e) => {
         if (e.type === 'step') setStep({ step: e.step, issues: e.issues })
-        else if (e.type === 'error') push({ role: 'assistant', text: e.message, error: true })
+        else if (e.type === 'error') {
+          push({ role: 'assistant', text: e.message, error: true })
+          onActivity?.(e.code === 'quota' ? { type: 'ai_limit' } : { type: 'ai_error', message: e.message })
+        }
         else {
           const id = push({ role: 'assistant', text: e.reply, design: e.design ?? undefined, notes: e.notes })
           if (e.design) {

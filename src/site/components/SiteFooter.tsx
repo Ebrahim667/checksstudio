@@ -28,6 +28,7 @@ export default function SiteFooter() {
         <div>
           <h4>Contact</h4>
           <a href={'mailto:' + SITE.supportEmail}>{SITE.supportEmail}</a>
+          <Link to={ROUTES.privacy}>Privacy &amp; terms</Link>
         </div>
       </div>
       <div className="site-container site-footer-base">

@@ -1938,3 +1938,37 @@
 .ai-locked-actions .btn {
   text-decoration: none;
 }
+
+/* ---------- privacy & terms ---------- */
+
+.legal {
+  max-width: 760px;
+  padding-top: 48px;
+  padding-bottom: 96px;
+}
+.legal .lede {
+  margin-bottom: 20px;
+}
+.legal h2 {
+  font-size: 20px;
+  margin: 40px 0 12px;
+}
+.legal ul {
+  padding-left: 20px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink-2);
+}
+.legal p {
+  color: var(--ink-2);
+}
+.legal a {
+  color: var(--ink);
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
+}
+.legal section {
+  scroll-margin-top: 90px;
+}
