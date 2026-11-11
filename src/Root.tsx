@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { Analytics } from '@vercel/analytics/react'
 import AuthProvider from './auth/AuthProvider'
 import { RedirectIfAuthed } from './auth/guards'
 import { ROUTES } from './config/routes'
@@ -47,6 +48,8 @@ export default function Root() {
           </Routes>
         </Suspense>
       </AuthProvider>
+      {/* Vercel Web Analytics: page views, no cookies. Does nothing until enabled in the Vercel dashboard. */}
+      <Analytics />
     </BrowserRouter>
   )
 }
