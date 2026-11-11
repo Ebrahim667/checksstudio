@@ -10,6 +10,7 @@
     "dev:server": "tsx watch --env-file-if-exists=.env --env-file-if-exists=.env.local server/index.ts",
     "build": "tsc -b && vite build",
     "build:vercel": "pnpm build && node scripts/build-vercel.mjs",
+    "vercel-build": "convex deploy --cmd \"pnpm build:vercel\"",
     "start": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local server/index.ts",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit -p . --pretty && tsc -p server --pretty",

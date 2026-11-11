@@ -18,7 +18,7 @@ The website is served as static files; the AI assistant runs as two Vercel funct
 1. vercel.com → sign in with GitHub → **Add New… → Project** → import **checksstudio**.
 2. **Build and Output Settings**
    - Framework Preset: **Other**
-   - Build Command: `npx convex deploy --cmd "pnpm build:vercel"`
+   - Build Command: `pnpm vercel-build` (runs `convex deploy --cmd "pnpm build:vercel"` from package.json)
    - Output Directory / Install Command: leave as default
 3. **Environment Variables**
    | Name | Value | Environments |
