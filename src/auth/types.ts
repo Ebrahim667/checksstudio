@@ -31,6 +31,8 @@ export interface AuthContextValue {
   signIn: (input: SignInInput) => Promise<void>
   signUp: (input: SignUpInput) => Promise<void>
   signOut: () => Promise<void>
+  /** The signed-in user's token, for our own server (the AI assistant). null for guests / dev backend. */
+  getToken: () => string | null
 }
 
 export type AuthBackendName = 'convex' | 'local'

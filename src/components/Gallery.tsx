@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Design } from '../types'
 import type { SavedDesign } from '../lib/storage'
 import { designFromPreset, type Preset } from '../lib/presets'
@@ -14,6 +14,8 @@ interface Props {
   onOpenPreset: (p: Preset) => void
   onDelete: (id: string) => void
   onDuplicate: (d: SavedDesign) => void
+  /** Replaces the default "No saved designs yet" message. */
+  emptyState?: ReactNode
 }
 
 export default function Gallery({
@@ -25,6 +27,7 @@ export default function Gallery({
   onOpenPreset,
   onDelete,
   onDuplicate,
+  emptyState,
 }: Props) {
   const [tab, setTab] = useState<'mine' | 'library'>(gallery.length ? 'mine' : 'library')
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -52,7 +55,7 @@ export default function Gallery({
     >
       {tab === 'mine' ? (
         gallery.length === 0 ? (
-          <div className="empty-state">
+          emptyState ?? <div className="empty-state">
             <strong>No saved designs yet</strong>
             <span>Hit Save (or Ctrl+S) and your work lands here, on this device.</span>
             <button className="btn" onClick={() => setTab('library')}>

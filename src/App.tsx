@@ -33,6 +33,8 @@ import Gallery from './components/Gallery'
 import HelpSheet from './components/HelpSheet'
 import AiDock, { type AiDockHandle } from './components/AiDock'
 import type { AiDesign } from './ai/contract'
+import type { DesignLibrary } from './library/types'
+import type { AiAccess } from './ai/access/types'
 
 const HISTORY_LIMIT = 80
 
@@ -42,9 +44,17 @@ const initialTheme = (): Theme => (document.documentElement.dataset.theme === 'd
 interface AppProps {
   /** Rendered at the end of the top bar — the account menu when signed in. */
   accountSlot?: ReactNode
+  /** Where saved designs live. Without one, the studio saves to this browser as it always did. */
+  library?: DesignLibrary
+  /** Called when a guest tries to save: the host shows the "create an account" prompt. */
+  onRequireAccount?: () => void
+  /** Replaces the gallery's empty "My designs" message (e.g. a sign-up prompt for guests). */
+  galleryEmpty?: ReactNode
+  /** Sign-in and daily allowance for the AI assistant. */
+  aiAccess?: AiAccess
 }
 
-export default function App({ accountSlot }: AppProps = {}) {
+export default function App({ accountSlot, library, onRequireAccount, galleryEmpty, aiAccess }: AppProps = {}) {
   // A design arriving on a share link wins over whatever was left on this device.
   const [sharedDesign] = useState(takeDesignFromUrl)
   const [design, setDesignRaw] = useState<Design>(
@@ -67,7 +77,7 @@ export default function App({ accountSlot }: AppProps = {}) {
   const aiRef = useRef<AiDockHandle>(null)
 
   useEffect(() => {
-    setGallery(loadGallery())
+    if (!library) setGallery(loadGallery())
     markVisited()
   }, [])
 
@@ -159,10 +169,34 @@ export default function App({ accountSlot }: AppProps = {}) {
 
   const compiled = useMemo(() => compile(design), [design])
 
+  /** Runs a library action, reporting a failure (offline, limit reached) instead of losing it silently. */
+  const viaLibrary = useCallback(
+    (run: (lib: DesignLibrary) => Promise<void>, done?: string) => {
+      if (!library) return
+      run(library).then(
+        () => done && say(done),
+        (err: unknown) => {
+          // Server-side messages ("up to 200 designs") arrive as ConvexError data.
+          const data = (err as { data?: unknown } | null)?.data
+          say(typeof data === 'string' ? data : 'Could not save — check your connection and try again')
+        },
+      )
+    },
+    [library, say],
+  )
+
   const save = useCallback(() => {
-    setGallery(saveToGallery(design, thumbnail(design)))
-    say('Saved to your designs')
-  }, [design, say])
+    if (!library) {
+      setGallery(saveToGallery(design, thumbnail(design)))
+      say('Saved to your designs')
+    } else if (!library.canSave) {
+      onRequireAccount?.()
+    } else {
+      viaLibrary((lib) => lib.save(design, thumbnail(design)), 'Saved to your designs')
+    }
+  }, [design, say, library, onRequireAccount, viaLibrary])
+
+  const savedDesigns = library ? (library.items ?? []) : gallery
 
   const share = useCallback(async () => {
     const url = shareUrl(design)
@@ -268,7 +302,7 @@ export default function App({ accountSlot }: AppProps = {}) {
         <main className="stage">
           <div className="stage-body">
             <LoomCanvas design={design} compiled={compiled} guides={guides} theme={theme} onChange={update} />
-            <AiDock ref={aiRef} design={design} onApply={applyAi} />
+            <AiDock ref={aiRef} design={design} onApply={applyAi} access={aiAccess} />
           </div>
           <div className="stage-foot">
             <button className="chip only-mobile" onClick={() => setMobilePanel('colors')}>
@@ -306,7 +340,8 @@ export default function App({ accountSlot }: AppProps = {}) {
 
       {showGallery && (
         <Gallery
-          gallery={gallery}
+          gallery={savedDesigns}
+          emptyState={galleryEmpty}
           presets={DESIGN_PRESETS}
           currentId={design.id}
           onClose={() => setShowGallery(false)}
@@ -318,8 +353,10 @@ export default function App({ accountSlot }: AppProps = {}) {
             load(designFromPreset(p))
             setShowGallery(false)
           }}
-          onDelete={(id) => setGallery(removeFromGallery(id))}
-          onDuplicate={(d) => setGallery(duplicateInGallery(d, d.thumb))}
+          onDelete={(id) => (library ? viaLibrary((lib) => lib.remove(id)) : setGallery(removeFromGallery(id)))}
+          onDuplicate={(d) =>
+            library ? viaLibrary((lib) => lib.duplicate(d, d.thumb), 'Duplicated') : setGallery(duplicateInGallery(d, d.thumb))
+          }
         />
       )}
 

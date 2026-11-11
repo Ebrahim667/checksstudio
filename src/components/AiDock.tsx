@@ -1,8 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Design } from '../types'
 import type { AiDesign, AiHealth, AiScope, AiStep } from '../ai/contract'
-import { AI_HISTORY_LIMIT, AI_KEY_NAME, AI_PROMPT_LIMIT } from '../ai/contract'
+import {
+  AI_DAILY_LIMIT,
+  AI_HISTORY_LIMIT,
+  AI_KEY_NAME,
+  AI_PROMPT_LIMIT,
+  aiRemaining,
+  aiResetAt,
+  formatWait,
+} from '../ai/contract'
 import { fetchHealth, streamDesign } from '../ai/client'
+import type { AiAccess } from '../ai/access/types'
 
 interface Turn {
   id: number
@@ -17,6 +26,8 @@ interface Props {
   design: Design
   /** Applies an AI design as one undoable step. */
   onApply: (d: AiDesign, message: string) => void
+  /** Sign-in and daily allowance. Without it, the dock behaves as before (no limits shown). */
+  access?: AiAccess
 }
 
 export interface AiDockHandle {
@@ -46,7 +57,7 @@ const STEP_TEXT: Record<AiStep, string> = {
 
 let nextId = 1
 
-const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply }, ref) {
+const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply, access }, ref) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [scope, setScope] = useState<AiScope>('all')
@@ -87,6 +98,21 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
+  // Allowance: guests are locked out; members get AI_DAILY_LIMIT messages a day.
+  const [now, setNow] = useState(() => Date.now())
+  const locked = !!access && !access.signedIn
+  const usage = access?.usage
+  const remaining = access && usage !== undefined ? aiRemaining(usage, now) : null
+  const exhausted = remaining === 0
+  const resetAt = usage && exhausted ? aiResetAt(usage) : null
+  // Tick while waiting for the reset, so the countdown (and the unlock) are live.
+  useEffect(() => {
+    if (!exhausted) return
+    const t = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(t)
+  }, [exhausted])
+  useEffect(() => setNow(Date.now()), [usage])
+
   const push = (t: Omit<Turn, 'id'>) => {
     const id = nextId++
     setTurns((ts) => [...ts, { ...t, id }])
@@ -95,7 +121,7 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
 
   const send = async (text: string) => {
     const prompt = text.trim()
-    if (!prompt || busy) return
+    if (!prompt || busy || locked || exhausted) return
     setOpen(true)
     setInput('')
     const history = turns
@@ -123,6 +149,7 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
         }
       },
       abort.signal,
+      access?.getToken(),
     )
 
     if (abort.signal.aborted) push({ role: 'assistant', text: 'Stopped.', error: true })
@@ -135,7 +162,8 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
 
   const offline = health === null
   const unconfigured = health?.configured === false
-  const disabled = offline || unconfigured
+  const unavailable = offline || unconfigured
+  const disabled = unavailable || locked || exhausted
 
   return (
     <section className={'ai-dock' + (open ? ' open' : '')} aria-label="Design assistant">
@@ -159,6 +187,11 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
                 </button>
               ))}
             </div>
+            {remaining !== null && !locked && (
+              <span className={'ai-quota' + (remaining <= 2 ? ' low' : '')} title="Free AI messages left today">
+                {remaining}/{AI_DAILY_LIMIT} today
+              </span>
+            )}
             {turns.length > 0 && !busy && (
               <button className="ai-head-btn" onClick={() => setTurns([])} title="Start a new conversation">
                 Clear
@@ -170,7 +203,20 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
           </header>
 
           <div className="ai-log" ref={logRef}>
-            {disabled && (
+            {locked && access?.lockedView}
+
+            {!locked && exhausted && resetAt && (
+              <div className="ai-limit" role="status">
+                <strong>You’ve used today’s {AI_DAILY_LIMIT} free AI messages.</strong>
+                <span>
+                  They reset in <b>{formatWait(resetAt - now)}</b> (at{' '}
+                  {new Date(resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}). You can keep
+                  designing by hand in the meantime.
+                </span>
+              </div>
+            )}
+
+            {!locked && unavailable && (
               <p className="ai-warn">
                 {offline ? (
                   <>The AI server isn't running. Start everything with <code>pnpm dev</code>.</>
@@ -246,6 +292,9 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
         </div>
       )}
 
+      {(locked || exhausted) && !open && (
+        <button type="button" className="ai-bar-cover" onClick={() => setOpen(true)} aria-label="Why is the assistant locked?" />
+      )}
       <form
         className="ai-bar"
         onSubmit={(e) => {
@@ -264,7 +313,13 @@ const AiDock = forwardRef<AiDockHandle, Props>(function AiDock({ design, onApply
           maxLength={AI_PROMPT_LIMIT}
           disabled={disabled}
           placeholder={
-            disabled ? 'Assistant unavailable' : 'Describe a cloth — “an Italian check in navy and camel”'
+            locked
+              ? 'Sign up free to use the AI assistant'
+              : exhausted && resetAt
+                ? `Daily limit reached — resets in ${formatWait(resetAt - now)}`
+                : unavailable
+                  ? 'Assistant unavailable'
+                  : 'Describe a cloth — “an Italian check in navy and camel”'
           }
           aria-label="Describe the design you want"
           onFocus={() => setOpen(true)}

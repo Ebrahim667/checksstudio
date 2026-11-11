@@ -46,7 +46,7 @@ export default function Register() {
     <AuthLayout
       pageTitle={`Create account · ${SITE.name}`}
       title="Create your studio"
-      subtitle="Free to start. Your designs follow you to any device."
+      subtitle="Save your designs and open them on any device. Free."
       footer={
         <>
           Already have an account?{' '}

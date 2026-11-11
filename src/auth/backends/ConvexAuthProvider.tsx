@@ -1,18 +1,14 @@
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { ConvexReactClient, useQuery } from 'convex/react'
-import { anyApi } from 'convex/server'
-import { ConvexAuthProvider as ConvexAuthRoot, useAuthActions, useConvexAuth } from '@convex-dev/auth/react'
+import { api } from '../../../convex/_generated/api'
+import { ConvexAuthProvider as ConvexAuthRoot, useAuthActions, useAuthToken, useConvexAuth } from '@convex-dev/auth/react'
 import { AuthContext } from '../AuthContext'
 import { AuthError, type AuthContextValue, type AuthUser, type SignInInput, type SignUpInput } from '../types'
 import { normaliseEmail } from '../validation'
 
 /**
  * PRODUCTION BACKEND — Convex + Convex Auth (email & password).
- *
- * The server half lives in /convex (schema.ts, auth.ts, users.ts, http.ts).
- * `anyApi` lets this file reference those functions before `npx convex dev`
- * has generated typed bindings; swap it for `api` from convex/_generated/api
- * once it exists if you want end-to-end types.
+ * The server half lives in /convex (schema.ts, auth.ts, users.ts, designs.ts, http.ts).
  */
 
 /** Exported so future features (saving designs to the cloud, etc.) can share one client. */
@@ -40,7 +36,12 @@ function mapError(err: unknown, flow: 'signIn' | 'signUp'): AuthError {
 function Bridge({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated } = useConvexAuth()
   const actions = useAuthActions()
-  const viewer = useQuery(anyApi.users.viewer, isAuthenticated ? {} : 'skip') as ViewerDoc | null | undefined
+  const token = useAuthToken()
+  // Read through a ref so the function stays stable but always returns the freshest token.
+  const tokenRef = useRef(token)
+  tokenRef.current = token
+  const getToken = useCallback(() => tokenRef.current, [])
+  const viewer = useQuery(api.users.viewer, isAuthenticated ? {} : 'skip') as ViewerDoc | null | undefined
 
   const signIn = useCallback(
     async ({ email, password }: SignInInput) => {
@@ -78,8 +79,8 @@ function Bridge({ children }: { children: ReactNode }) {
   const status = isLoading || (isAuthenticated && viewer === undefined) ? 'loading' : isAuthenticated ? 'signed-in' : 'signed-out'
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, backend: 'convex', signIn, signUp, signOut }),
-    [status, user, signIn, signUp, signOut],
+    () => ({ status, user, backend: 'convex', signIn, signUp, signOut, getToken }),
+    [status, user, signIn, signUp, signOut, getToken],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

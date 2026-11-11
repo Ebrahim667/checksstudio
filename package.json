@@ -7,9 +7,9 @@
   "scripts": {
     "dev": "concurrently -k -n web,ai -c yellow,cyan \"vite\" \"pnpm dev:server\"",
     "dev:web": "vite",
-    "dev:server": "tsx watch --env-file-if-exists=.env server/index.ts",
+    "dev:server": "tsx watch --env-file-if-exists=.env --env-file-if-exists=.env.local server/index.ts",
     "build": "tsc -b && vite build",
-    "start": "tsx --env-file-if-exists=.env server/index.ts",
+    "start": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local server/index.ts",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc --noEmit -p . --pretty && tsc -p server --pretty",
     "test": "tsx --test \"server/**/*.test.ts\""

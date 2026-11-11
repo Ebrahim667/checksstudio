@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { ROUTES } from '../../config/routes'
-import { LANDING_NAV } from '../../config/site'
+import { LANDING_NAV, SITE } from '../../config/site'
 import type { Theme } from '../../types'
 import Brand from './Brand'
 import ThemeToggle from './ThemeToggle'
@@ -40,6 +40,7 @@ export default function SiteHeader({ theme, onToggleTheme, scroller }: Props) {
               {n.label}
             </a>
           ))}
+          <a href={'mailto:' + SITE.supportEmail}>Contact</a>
         </nav>
         <div className="site-header-actions">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -52,8 +53,8 @@ export default function SiteHeader({ theme, onToggleTheme, scroller }: Props) {
               <Link className="s-btn ghost hide-sm" to={ROUTES.login}>
                 Sign in
               </Link>
-              <Link className="s-btn primary" to={ROUTES.register}>
-                Get started
+              <Link className="s-btn primary" to={ROUTES.studio}>
+                Start designing
               </Link>
             </>
           )}
@@ -69,7 +70,9 @@ export default function SiteHeader({ theme, onToggleTheme, scroller }: Props) {
             {n.label}
           </a>
         ))}
+        <a href={'mailto:' + SITE.supportEmail}>Contact</a>
         {!signedIn && <Link to={ROUTES.login}>Sign in</Link>}
+        {!signedIn && <Link to={ROUTES.register}>Create free account</Link>}
       </div>
     </header>
   )

@@ -3,6 +3,7 @@ import { presetDesign, weaveName } from '../lib/cloth'
 import { prefersReducedMotion, useInView, useReveal } from '../lib/hooks'
 import WovenCanvas from '../components/WovenCanvas'
 import FormulaTokens from '../components/FormulaTokens'
+import { AI_DAILY_LIMIT } from '../../ai/contract'
 
 const SCRIPT = [
   { prompt: 'An English suiting check in grey flannel, with a single fine windowpane over it', design: presetDesign('Windowpane') },
@@ -63,6 +64,9 @@ export default function AiShowcase() {
             </li>
             <li>
               <b>Scope it.</b> Let it touch everything, only the colours, or only the pattern.
+            </li>
+            <li>
+              <b>Free with an account.</b> Every free account gets {AI_DAILY_LIMIT} AI messages a day.
             </li>
             <li>
               <b>Knows its cloth.</b> Tartans, glens, houndstooth, madras, tweeds — the house styles are built in.

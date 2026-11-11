@@ -35,7 +35,7 @@ export default function Hero() {
             appear thread by thread. Then hand the mill a seamless repeat and an exact thread count.
           </p>
           <div className="hero-ctas">
-            <Link className="s-btn primary lg" to={signedIn ? ROUTES.studio : ROUTES.register}>
+            <Link className="s-btn primary lg" to={ROUTES.studio}>
               {signedIn ? 'Open the studio' : 'Start designing — free'}
               <span className="arrow" aria-hidden="true">→</span>
             </Link>

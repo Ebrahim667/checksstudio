@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import { ROUTES } from '../config/routes'
 
@@ -13,7 +13,8 @@ const initials = (name: string) =>
 
 /** Avatar + dropdown in the studio's top bar. Uses the studio's own .menu styles. */
 export default function AccountMenu() {
-  const { user, signOut } = useAuth()
+  const { user, status, signOut } = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -32,7 +33,21 @@ export default function AccountMenu() {
     }
   }, [open])
 
-  if (!user) return null
+  if (status === 'loading') return null
+  if (!user) {
+    // Guests: designing is open to all; an account adds saving.
+    const back = { from: { pathname: location.pathname, search: location.search, hash: location.hash } }
+    return (
+      <>
+        <Link className="btn ghost" to={ROUTES.login} state={back}>
+          Sign in
+        </Link>
+        <Link className="btn guest-cta" to={ROUTES.register} state={back}>
+          Sign up
+        </Link>
+      </>
+    )
+  }
 
   return (
     <div className="menu-wrap" ref={ref}>

@@ -19,12 +19,14 @@ export async function streamDesign(
   request: AiRequest,
   onEvent: (e: AiEvent) => void,
   signal: AbortSignal,
+  /** The signed-in user's token; the server refuses requests without one. */
+  token?: string | null,
 ): Promise<void> {
   let res: Response
   try {
     res = await fetch('/api/design', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(request),
       signal,
     })
@@ -35,8 +37,13 @@ export async function streamDesign(
   }
 
   if (!res.ok || !res.body) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null
-    onEvent({ type: 'error', message: body?.message ?? `The AI server answered ${res.status}.` })
+    const body = (await res.json().catch(() => null)) as Partial<Extract<AiEvent, { type: 'error' }>> | null
+    onEvent({
+      type: 'error',
+      message: body?.message ?? `The AI server answered ${res.status}.`,
+      code: body?.code,
+      resetAt: body?.resetAt,
+    })
     return
   }
 

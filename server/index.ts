@@ -2,8 +2,10 @@ import express, { type Request, type Response } from 'express'
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ConvexHttpClient } from 'convex/browser'
 import type { AiEvent, AiHealth, AiRequest } from '../src/ai/contract'
-import { AI_KEY_NAME, AI_PROMPT_LIMIT } from '../src/ai/contract'
+import { AI_KEY_NAME, AI_PROMPT_LIMIT, quotaMessage } from '../src/ai/contract'
+import { api } from '../convex/_generated/api'
 import { asDesign } from '../src/lib/rules'
 import { MODEL, runDesignAgent } from './agent/graph'
 
@@ -14,6 +16,39 @@ import { MODEL, runDesignAgent } from './agent/graph'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const configured = !!process.env[AI_KEY_NAME]
+/** Where accounts and AI allowances live. In dev this comes from .env.local (written by `npx convex dev`). */
+const CONVEX_URL = process.env.CONVEX_URL || process.env.VITE_CONVEX_URL || ''
+
+type Allowance = { ok: true } | { ok: false; status: number; body: { message: string; code?: 'auth' | 'quota'; resetAt?: number } }
+
+/**
+ * Only signed-in users may use the assistant, up to their daily allowance.
+ * The browser sends its Convex sign-in token; Convex checks it and spends one
+ * message — so neither the account check nor the limit can be skipped.
+ */
+async function spendAllowance(req: Request): Promise<Allowance> {
+  const token = req.get('authorization')?.match(/^Bearer (.+)$/)?.[1]
+  const signIn = { ok: false as const, status: 401, body: { code: 'auth' as const, message: 'Sign up or sign in to use the AI assistant.' } }
+  if (!token) return signIn
+  if (!CONVEX_URL) {
+    return { ok: false, status: 503, body: { message: 'The AI server is not connected to accounts. Set CONVEX_URL and restart it.' } }
+  }
+  const convex = new ConvexHttpClient(CONVEX_URL)
+  convex.setAuth(token)
+  try {
+    const result = await convex.mutation(api.aiUsage.consume, {})
+    if (result.ok) return { ok: true }
+    if (result.reason === 'quota') {
+      return { ok: false, status: 429, body: { code: 'quota', resetAt: result.resetAt, message: quotaMessage(result.resetAt) } }
+    }
+    return signIn
+  } catch (err) {
+    // An expired or forged token is rejected by Convex itself.
+    if (/auth|token|jwt|unauthenticated/i.test(String(err))) return signIn
+    console.error('[ai] allowance check failed:', err)
+    return { ok: false, status: 503, body: { message: 'Could not check your AI allowance. Try again in a moment.' } }
+  }
+}
 
 const app = express()
 app.use(express.json({ limit: '256kb' }))
@@ -61,6 +96,12 @@ app.post('/api/design', async (req: Request, res: Response) => {
     res.status(400).json({ message: parsed })
     return
   }
+  // Checked after the request is valid, so a typo never costs a message.
+  const allowance = await spendAllowance(req)
+  if (!allowance.ok) {
+    res.status(allowance.status).json(allowance.body)
+    return
+  }
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -100,4 +141,5 @@ if (existsSync(dist)) {
 app.listen(PORT, () => {
   console.log(`[ai] Checks Studio AI server on http://localhost:${PORT} · model ${MODEL}`)
   if (!configured) console.warn(`[ai] ${AI_KEY_NAME} is not set — the assistant is disabled.`)
+  if (!CONVEX_URL) console.warn('[ai] CONVEX_URL is not set — nobody can use the assistant until it is.')
 })

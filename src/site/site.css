@@ -1756,3 +1756,185 @@
     transition: none;
   }
 }
+
+/* ---------- guests & saving ---------- */
+
+.final-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Studio top bar: the sign-up button for guests carries the accent */
+.btn.guest-cta {
+  background: var(--accent);
+  color: #fff;
+  margin-left: 4px;
+  text-decoration: none;
+}
+.btn.guest-cta:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+.topbar-actions a.btn {
+  text-decoration: none;
+}
+
+/* "Keep this design" — the prompt a guest sees on Save */
+.save-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 8px 28px 28px;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.save-gate-mark .brand-mark {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  transform: rotate(-6deg);
+  box-shadow: var(--shadow);
+}
+.save-gate p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.save-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.save-gate-actions .btn {
+  height: 38px;
+  padding: 0 18px;
+  text-decoration: none;
+}
+.save-gate-later {
+  color: var(--ink-3);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.save-gate-later:hover {
+  color: var(--ink);
+}
+.save-gate small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.empty-state a.btn {
+  text-decoration: none;
+}
+
+/* One-time offer to move pre-account designs into the account */
+.legacy-import {
+  position: fixed;
+  left: 50%;
+  top: 112px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  font-size: 13px;
+  animation: rise-in 0.4s var(--ease-out);
+}
+.legacy-import .btn {
+  height: 30px;
+}
+@media (max-width: 600px) {
+  .legacy-import {
+    flex-wrap: wrap;
+  }
+}
+.studio-note {
+  z-index: 70;
+}
+
+/* ---------- AI assistant: members only, daily allowance ---------- */
+
+.ai-bar-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.ai-quota {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--ink-2);
+  font: 600 11px/1.6 var(--mono);
+  white-space: nowrap;
+}
+.ai-quota + .ai-head-btn {
+  margin-left: 4px;
+}
+.ai-quota.low {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ai-locked,
+.ai-limit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ai-locked {
+  align-items: center;
+  text-align: center;
+}
+.ai-locked strong,
+.ai-limit strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.ai-limit b {
+  color: var(--accent);
+}
+.ai-locked-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ai-locked-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ai-locked-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.ai-locked-actions .btn {
+  text-decoration: none;
+}

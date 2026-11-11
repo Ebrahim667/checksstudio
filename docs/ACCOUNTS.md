@@ -29,10 +29,26 @@ convex/
   auth.ts                  Password provider, sign-up profile, password rule
   auth.config.ts, http.ts  Convex Auth wiring
   users.ts                 `viewer` query: the signed-in user's profile
+  designs.ts               list / save / remove — each user's saved designs
+  aiUsage.ts               AI allowance: `mine` (usage) and `consume` (spend one message)
 ```
 
-The studio (`App.tsx`, `lib/`, `ai/`, `server/agent`) is untouched apart from an optional
-`accountSlot` prop that puts the account menu in the top bar.
+**Guests welcome.** Anyone can open `/app` and design, export and share without an account.
+Saving to "My designs" needs a free account: a guest who presses Save sees a sign-up prompt, and
+the design is saved automatically once they're signed in. Saved designs live in Convex (`designs`
+table) and sync across devices. `src/library/` holds the save/load layer the studio uses.
+
+**AI assistant: members only, 10 messages a day.** Guests see a sign-up prompt in the assistant. The
+browser sends the user's Convex token with each request; the AI server (`server/index.ts`) asks Convex to
+spend one message (`aiUsage.consume`) *before* calling Gemini, and refuses with 401 (not signed in) or 429
+(limit reached, with the reset time). The allowance refills 24 hours after the first message of a window.
+Change the number in one place: `AI_DAILY_LIMIT` in `src/ai/contract.ts`.
+
+The AI server needs the Convex URL: locally it reads `VITE_CONVEX_URL` from `.env.local`; in production
+set **`CONVEX_URL`** (your production `https://<name>.convex.cloud`) on the host.
+
+The studio's core (`lib/`, `server/agent`) is untouched; `App.tsx` gained optional props
+(`accountSlot`, `library`, `onRequireAccount`, `galleryEmpty`) so the site can plug these in.
 
 ## Running without a backend (now)
 

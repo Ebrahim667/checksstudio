@@ -1,60 +1,69 @@
-
 # Checks Studio
 
-A browser app for designing **check textiles** (tartans, ginghams, glen checks, tweeds). Write a
-thread formula like `2E 3F 12A 4B`, pick colours and a weave, and the app renders the cloth the way
-a loom would weave it.
+**Design woven check fabrics (tartans, ginghams, glen checks, tweeds) right in your browser.**
 
-A public landing page at `/`, sign-up and sign-in at `/register` and `/login`, and the designer at `/app`
-for signed-in users. Accounts run on Convex (or a browser-only dev backend until Convex is connected) — see
-[docs/ACCOUNTS.md](docs/ACCOUNTS.md). The optional AI assistant runs on a small local server so your API key
-never reaches the browser.
+You write a short "recipe" for the cloth, pick your colours and a weave, and Checks Studio draws the
+fabric thread by thread, the way a real loom would weave it. When you like it, you export a seamless
+pattern image and the exact thread count a mill needs to produce it.
 
-## Features
+![Checks Studio — the design studio in dark mode](docs/screenshots/studio-dark.jpg)
 
-- Thread formula with mirror or repeat setts, separate warp and weft
-- 20 ground weaves (plain, twills, herringbone, satins, and more)
-- Save designs locally, share by link, import/export as JSON
-- Exports: seamless repeat PNG, large swatch PNG, thread count TXT
-- **AI design assistant** — describe a cloth ("an Italian suiting check in grey flannel with a sky-blue
-  windowpane") and it writes the palette, formula and weave for you, or refines what's on screen
+## How it works
 
-## Run locally
+A check pattern is just counting: *how many threads of each colour, in what order*.
+In Checks Studio you write that down as a formula:
+
+```
+4A 24B 24A 24C 4A
+```
+
+`4A` means "4 threads of colour A". The app mirrors or repeats that sequence in both directions and
+weaves it with the ground weave you choose — plain, twill, herringbone, satin and more. Change a number
+or a colour and the cloth updates instantly.
+
+- **20 weaves** and **12 colour slots**, with ready-made classics to start from
+- **Exports:** a seamless repeat (PNG), a large swatch, and the thread count for the mill
+- **Share links:** a whole design fits in a link you can send to anyone
+- **Light and dark mode**, unlimited undo, keyboard shortcuts
+
+Anyone can open the studio and start designing right away — no sign-up needed. A free account adds
+saving designs to your account (available on any device) and the AI assistant.
+
+## The AI design assistant
+
+Describe what you want in plain words — *"an Italian suiting check in grey flannel with a sky-blue
+windowpane"* — and the assistant designs it for you: the colours, the formula and the weave.
+
+Behind the scenes it doesn't just guess. It's a small AI agent (built with LangGraph and Google Gemini) that:
+
+1. **Designs** — writes a complete design from your request and what's currently on screen
+2. **Checks** — runs it through the app's own rules, exactly as the studio would draw it
+3. **Repairs** — if anything wouldn't work (a missing colour, a broken formula), it gets the exact
+   problem back and fixes it, before you ever see it
+
+You can keep refining ("make it warmer", "thinner over-check"), limit it to only the colours or only
+the pattern, and undo any answer in one step. Free accounts get **10 AI messages a day**.
+
+![The Checks Studio home page in dark mode](docs/screenshots/landing-dark.jpg)
+
+## Built with
+
+React · TypeScript · Vite · Convex (accounts and saved designs) · Express · LangGraph + Google Gemini
+
+---
+
+## For developers
 
 ```bash
 pnpm install
-cp .env.example .env   # then put your GEMINI_API_KEY in it
-pnpm dev               # app on http://localhost:5173, AI server on :8787
-pnpm build             # static site in dist/
-pnpm start             # AI server that also serves dist/ (production)
-pnpm test              # all tests (no API key needed)
+cp .env.example .env    # add your GEMINI_API_KEY
+npx convex dev          # links a Convex project and writes .env.local (keep it running)
+npx @convex-dev/auth    # one-time: sign-in keys for that project
+pnpm dev                # app on http://localhost:5173, AI server on :8787
+pnpm test               # tests (no API key needed)
 ```
 
-Requires Node 20.12+. Without an API key the app works as before and the assistant says it is unavailable.
-Press <kbd>/</kbd> to jump to the assistant.
+Requires Node 22.9+. Accounts, hosting and how the pieces fit together are explained in
+[docs/ACCOUNTS.md](docs/ACCOUNTS.md).
 
-## Tech
-
-React 18 · TypeScript · Vite · React Router · Convex + Convex Auth · Express · LangGraph.js + LangChain (Gemini)
-
-## AI assistant
-
-```
-browser (AiDock)  ──POST /api/design──▶  server/index.ts  ──▶  LangGraph agent
-       ▲                                                      START → compose → check → END
-       └──────── server-sent events: progress + result ───────          ▲         │
-                                                                         └─ repair ┘
-```
-
-- `compose` sends the current design, the conversation and the request to Gemini, which answers with a
-  complete design as structured output (`server/agent/schema.ts`).
-- `check` runs that design through the app's own formula parser and palette rules
-  (`server/agent/validate.ts`). If it would not render — unknown colour letter, bad hex, empty formula — the
-  exact errors go back to the model, up to 3 attempts.
-- The scope switch (Everything / Colours / Pattern) is enforced on the server, not just asked for in the prompt.
-- The system prompt (`server/agent/knowledge.ts`) is built from the app's weave catalogue and presets, plus a
-  style guide for Italian, tartan, glen, houndstooth, madras, tweed and other check families.
-- An AI result is applied as one undo step. Earlier results in the conversation can be restored.
-
-Settings in `.env`: `GEMINI_API_KEY` (required, from https://aistudio.google.com/apikey), `LLM_MODEL`
-(default `gemini-3.8-flash`), `PORT`.
+Contact: [ebrahimaldubai667@gmail.com](mailto:ebrahimaldubai667@gmail.com)

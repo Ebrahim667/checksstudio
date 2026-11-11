@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import AuthProvider from './auth/AuthProvider'
-import { RedirectIfAuthed, RequireAuth } from './auth/guards'
+import { RedirectIfAuthed } from './auth/guards'
 import { ROUTES } from './config/routes'
 import FullPageLoader from './site/components/FullPageLoader'
 import Landing from './site/pages/Landing'
@@ -15,7 +15,9 @@ const NotFound = lazy(() => import('./site/pages/NotFound'))
 /**
  * The whole route map. To add a page: create it in src/site/pages, add its
  * path to src/config/routes.ts, and add a <Route> here (wrap it in
- * <RequireAuth> if it is for signed-in users only).
+ * <RequireAuth> from ./auth/guards if it is for signed-in users only).
+ *
+ * The studio is open to everyone; only saving needs an account.
  */
 export default function Root() {
   return (
@@ -40,14 +42,7 @@ export default function Root() {
                 </RedirectIfAuthed>
               }
             />
-            <Route
-              path={ROUTES.studio}
-              element={
-                <RequireAuth>
-                  <Studio />
-                </RequireAuth>
-              }
-            />
+            <Route path={ROUTES.studio} element={<Studio />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

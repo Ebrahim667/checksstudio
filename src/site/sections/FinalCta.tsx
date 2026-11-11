@@ -20,11 +20,18 @@ export default function FinalCta() {
           <h2 className="display-2">
             Your next check is <em>one formula</em> away.
           </h2>
-          <p>Free to start. Your designs, your account, on any device.</p>
-          <Link className="s-btn primary lg" to={signedIn ? ROUTES.studio : ROUTES.register}>
-            {signedIn ? 'Back to the studio' : 'Create your free account'}
-            <span className="arrow" aria-hidden="true">→</span>
-          </Link>
+          <p>Start designing right now — no sign-up. Create a free account when you want to save your work.</p>
+          <div className="final-ctas">
+            <Link className="s-btn primary lg" to={ROUTES.studio}>
+              {signedIn ? 'Back to the studio' : 'Start designing'}
+              <span className="arrow" aria-hidden="true">→</span>
+            </Link>
+            {!signedIn && (
+              <Link className="s-btn ghost lg" to={ROUTES.register}>
+                Create free account
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </section>

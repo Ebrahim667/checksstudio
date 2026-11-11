@@ -7,7 +7,7 @@ export const SITE = {
   shortName: 'Checks',
   url: 'https://checksstudio.com', // ← replace with your domain
   tagline: 'Design check textiles in your browser',
-  supportEmail: 'hello@checksstudio.com', // ← replace
+  supportEmail: 'ebrahimaldubai667@gmail.com', // where every "Contact" link sends people
   year: new Date().getFullYear(),
 }
 

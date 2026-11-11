@@ -104,7 +104,7 @@ export default function LocalAuthProvider({ children }: { children: ReactNode })
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status: user ? 'signed-in' : 'signed-out', user, backend: 'local', signIn, signUp, signOut }),
+    () => ({ status: user ? 'signed-in' : 'signed-out', user, backend: 'local', signIn, signUp, signOut, getToken: () => null }),
     [user, signIn, signUp, signOut],
   )
 
